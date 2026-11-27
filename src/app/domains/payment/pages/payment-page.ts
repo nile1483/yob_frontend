@@ -10,6 +10,7 @@ import { normalizeYobFailure } from '../../../foundation/network/yob-api-error';
 import {
   isCartBacked,
   isRazorpayOrder,
+  type PaymentCheckoutDto,
   type PaymentMethodDto,
   type ProcessPaymentDto,
   type RazorpayOrderDto,
@@ -21,7 +22,9 @@ import {
   type PaymentFailure,
 } from '../payment-error-message';
 import { PaymentMethodList } from '../parts/payment-method-list';
-import { PaymentResult, type PaymentOutcome } from '../parts/payment-result';
+import { PaymentMoney } from '../parts/payment-money';
+import { PaymentReceipt } from '../parts/payment-receipt';
+import { PaymentStatus } from '../parts/payment-status';
 import { PaymentSummary } from '../parts/payment-summary';
 import {
   RazorpayCheckout,
@@ -29,19 +32,48 @@ import {
   type RazorpayHandlerResponse,
 } from '../razorpay/razorpay-checkout';
 
+/** What just happened in this session, shown once above the authoritative state. */
+type ActionNotice = 'order-placed' | 'payment-received';
+
 /**
- * The public payment page.
+ * The public payment **and status** page.
  *
  * ## Source-agnostic by construction
  *
- * `get_checkout_data` answers with a Cart-backed or a Sales-Order-backed shape, and the
- * *same* token can answer differently on a later load - because `process_payment`
+ * `get_checkout_data` answers with a cart, a Sales Order, a Sales Invoice or - for a
+ * closed obligation whose source can no longer be read - a reference and nothing else.
+ * The *same* token can answer differently on a later load, because `process_payment`
  * commits the cart to an order and the obligation moves with it. A buyer who dismisses
  * the Razorpay modal and reloads sees the order-backed shape. That is normal operation.
  *
- * Nothing here assumes a cart exists. The summary renders whichever shape arrived, and
- * every value the page acts on - amount, currency, eligible methods - comes from the
- * response rather than being remembered from a previous one.
+ * Nothing here assumes a cart exists, and nothing branches on `source_kind` to decide
+ * what to render: the parts take whichever shape arrived. What the page *does* branch
+ * on is `state`, because that is what decides whether this is a payment screen or a
+ * status screen.
+ *
+ * ## The one rule, and where it is enforced
+ *
+ * > Render a payment action only when `state.is_payable`, and only for
+ * > `money.payable_now`.
+ *
+ * Both halves live in `canPay` and `app-payment-money` respectively. The server already
+ * forces `payment_methods` to empty when payment is not allowed, so the method loop
+ * would degrade on its own - the explicit check is there because a pay button is a
+ * financial action and "it happens to render nothing" is not a guarantee.
+ *
+ * Which methods appear is **never** inferred. Pay Later shows up because the server
+ * listed it; after one settled Razorpay collection the gateway disappears from the list
+ * because a Payment Request carries exactly one provider order, and that is the
+ * server's decision to make. A client that reasoned about either would eventually
+ * offer a payment the backend must refuse.
+ *
+ * ## After a payment, the server is asked again
+ *
+ * Neither Pay Later nor a verified Razorpay payment paints its own terminal screen any
+ * more. Both reload the obligation and let the authoritative `state` render - which is
+ * what makes a settled link a persistent receipt instead of a client-side guess that
+ * disagrees with the backend after a refresh. The only thing the page remembers is a
+ * one-line notice saying what the buyer just did.
  *
  * ## The token
  *
@@ -58,20 +90,25 @@ import {
  */
 @Component({
   selector: 'app-payment-page',
-  imports: [PageHeader, Alert, Button, PaymentMethodList, PaymentResult, PaymentSummary, RouterLink, Spinner],
+  imports: [
+    PageHeader,
+    Alert,
+    Button,
+    PaymentMethodList,
+    PaymentMoney,
+    PaymentReceipt,
+    PaymentStatus,
+    PaymentSummary,
+    RouterLink,
+    Spinner,
+  ],
   template: `
     <!-- Left-aligned in the shared container, like every other page, so the brand in
          the header sits directly above the content rather than off to one side. -->
     <div class="w-full max-w-2xl" data-testid="payment-page">
       <app-page-header heading="Payment" i18n-heading="@@payment.heading" />
 
-      @if (outcome(); as done) {
-        <!-- Terminal. The summary and methods are gone on purpose: there is nothing
-             left to choose, and offering a payment control would invite paying twice. -->
-        <div class="mt-6">
-          <app-payment-result [outcome]="done" />
-        </div>
-      } @else if (checkout.isLoading()) {
+      @if (showSpinner()) {
         <div class="mt-8 flex justify-center" data-testid="payment-loading">
           <app-spinner label="Loading payment details" i18n-label="@@payment.loading" />
         </div>
@@ -92,10 +129,43 @@ import {
               Return to checkout
             </a>
           }
+
+          @if (failure.kind === 'link-unusable') {
+            <!-- An expired or unusable credential can legitimately be replaced on the
+                 SAME obligation, but only through the authenticated account area -
+                 this page holds no session and must not pretend it can rotate one. -->
+            <a
+              routerLink="/orders"
+              class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md bg-slate-900
+                     px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+              data-testid="payment-go-to-orders"
+              i18n="@@payment.goToPendingPayments"
+            >
+              Find this in your orders
+            </a>
+          }
         </div>
       } @else if (checkout.value(); as data) {
-        <div class="mt-6 flex flex-col gap-8">
+        <div class="mt-6 flex flex-col gap-6">
+          @if (notice(); as kind) {
+            <div data-testid="payment-notice" [attr.data-notice]="kind">
+              <app-alert [tone]="kind === 'payment-received' ? 'success' : 'info'">
+                <span>{{ noticeMessage() }}</span>
+              </app-alert>
+            </div>
+          }
+
+          <app-payment-status [state]="data.state" />
+
           <app-payment-summary [data]="data" />
+
+          <div class="rounded-lg border border-slate-200 p-4">
+            <app-payment-money [money]="data.money" />
+          </div>
+
+          @if (receiptEntries(); as entries) {
+            <app-payment-receipt [entries]="entries" />
+          }
 
           @if (actionFailure(); as failure) {
             <div data-testid="payment-action-error">
@@ -125,10 +195,11 @@ import {
             </div>
           }
 
-          <!-- Withheld once the obligation is finished or closed: an already-settled
-               payment, a revoked link or a failed signature cannot be retried from
-               here, and a Pay button would invite a second attempt that must fail. -->
-          @if (!isTerminal()) {
+          <!-- The server decides, twice: is_payable gates the whole block, and the
+               method list is whatever it published. A failed signature or a refused
+               second attempt additionally withdraws the controls locally, so the page
+               cannot invite an attempt that is guaranteed to fail. -->
+          @if (canPay()) {
             <app-payment-method-list
               [methods]="data.payment_methods"
               [selected]="selectedMethod()"
@@ -145,9 +216,8 @@ import {
                 [loading]="busy()"
                 (click)="onPay()"
                 data-testid="payment-pay"
-                i18n="@@payment.pay"
               >
-                Pay now
+                {{ payLabel() }}
               </button>
 
               @if (busyLabel(); as label) {
@@ -174,11 +244,11 @@ export class PaymentPage {
   private readonly razorpay = inject(RazorpayCheckout);
 
   /**
-   * What is owed, and how it may be paid.
+   * What is owed, how it may be paid, and where it stands.
    *
-   * Keyed on the token so it reloads if the route ever changes, and reloadable by hand
-   * when the server tells us our copy is out of date - a refused method means the
-   * eligible set moved on.
+   * Keyed on the token so it reloads if the route ever changes, and reloaded by hand
+   * after anything that can have moved the obligation: a refused method means the
+   * eligible set moved on, and a completed payment means the state did.
    */
   protected readonly checkout = rxResource({
     params: () => ({ token: this.token() }),
@@ -186,8 +256,8 @@ export class PaymentPage {
   });
 
   protected readonly selectedMethod = signal<PaymentMethodDto | null>(null);
-  protected readonly outcome = signal<PaymentOutcome | null>(null);
   protected readonly dismissed = signal(false);
+  protected readonly notice = signal<ActionNotice | null>(null);
 
   private readonly processing = signal(false);
   private readonly awaitingProvider = signal(false);
@@ -197,6 +267,17 @@ export class PaymentPage {
   protected readonly actionFailure = this.actionFailureSignal.asReadonly();
 
   /**
+   * The spinner is for the FIRST load only.
+   *
+   * A reload after a payment keeps the previous value on screen, so swapping the whole
+   * page for a spinner would make a settled payment flicker back to "loading" at the
+   * exact moment the buyer is looking for confirmation.
+   */
+  protected readonly showSpinner = computed(
+    () => this.checkout.isLoading() && this.checkout.value() === undefined,
+  );
+
+  /**
    * No further payment attempt is possible against this obligation.
    *
    * An already-settled payment, a revoked link or a failed signature are all finished
@@ -204,6 +285,63 @@ export class PaymentPage {
    * page cannot invite an attempt that is guaranteed to fail.
    */
   protected readonly isTerminal = computed(() => this.actionFailureSignal()?.kind === 'terminal');
+
+  /**
+   * Whether to offer a payment action at all.
+   *
+   * The server's `is_payable` is the authority; the local terminal check only ever
+   * *removes* the controls after a failure this page has seen for itself. A client may
+   * narrow what the server allows, never widen it.
+   */
+  protected readonly canPay = computed(() => {
+    const data = this.checkout.value();
+
+    if (data === undefined || this.isTerminal()) {
+      return false;
+    }
+
+    return data.state.is_payable;
+  });
+
+  /**
+   * Present only once something has been collected.
+   *
+   * The server omits `receipt` entirely before that, which is why this returns null
+   * rather than an empty array - there is nothing to head a "Payments received"
+   * section with.
+   */
+  protected readonly receiptEntries = computed(() => {
+    const entries = this.checkout.value()?.receipt;
+    return entries !== undefined && entries.length > 0 ? entries : null;
+  });
+
+  /**
+   * "Try again" after an attempt that did not complete, "Pay now" otherwise.
+   *
+   * Taken from the server's own state as well as from what happened locally: a buyer
+   * returning to a link whose last attempt failed should be offered a retry, not a
+   * button implying nothing has been tried.
+   */
+  protected readonly payLabel = computed(() => {
+    const status = this.checkout.value()?.state.collection_status;
+    const retrying =
+      this.dismissed() ||
+      this.actionFailureSignal() !== null ||
+      status === 'Failed' ||
+      status === 'Processing';
+
+    return retrying
+      ? $localize`:@@payment.tryAgain:Try again`
+      : $localize`:@@payment.pay:Pay now`;
+  });
+
+  protected readonly noticeMessage = computed(() =>
+    this.notice() === 'payment-received'
+      ? $localize`:@@payment.notice.received:Payment received. Thank you.`
+      : // Deliberately not "payment successful": Pay Later moves no money, and telling
+        // a buyer otherwise would say their invoice is settled when it is not.
+        $localize`:@@payment.notice.placed:Your order has been placed. Payment is still outstanding.`,
+  );
 
   /**
    * One guard for every asynchronous step.
@@ -249,10 +387,12 @@ export class PaymentPage {
   }
 
   /**
-   * Commit the order and start the chosen method.
+   * Start the chosen method against **this** obligation.
    *
-   * Sends only the token and the method's **name**. Nothing is shown as paid here -
-   * Pay Later reports an unpaid order, and Razorpay only hands off to the provider.
+   * Sends only the token and the method's **name** - so a retry after a failed or
+   * abandoned attempt reuses the same Payment Request, the same Sales Order and the
+   * same provider order. Nothing is shown as paid here: Pay Later reports an unpaid
+   * order, and Razorpay only hands off to the provider.
    */
   protected onPay(): void {
     const method = this.selectedMethod();
@@ -263,11 +403,12 @@ export class PaymentPage {
     this.processing.set(true);
     this.actionFailureSignal.set(null);
     this.dismissed.set(false);
+    this.notice.set(null);
 
     this.api.processPayment(this.token(), method).subscribe({
       next: (result) => {
         this.processing.set(false);
-        this.onProcessed(result, method);
+        this.onProcessed(result);
       },
       error: (failure: unknown) => {
         this.processing.set(false);
@@ -276,24 +417,18 @@ export class PaymentPage {
     });
   }
 
-  private onProcessed(result: ProcessPaymentDto, method: PaymentMethodDto): void {
+  private onProcessed(result: ProcessPaymentDto): void {
     if (isRazorpayOrder(result)) {
       void this.openProvider(result);
       return;
     }
 
-    // Offline method: an order exists and nothing has been paid. `payment_status` is
-    // the server's word, shown as-is rather than translated into "success".
-    this.outcome.set({
-      kind: 'pay-later',
-      salesOrder: result.sales_order,
-      paymentStatus: result.payment_status,
-      amount: result.amount,
-      currency: result.currency,
-    });
-    // `method` is deliberately unused beyond dispatch: nothing about the outcome is
-    // taken from the client's idea of which method ran.
-    void method;
+    // Offline method: an order exists and nothing has been paid. The server's own view
+    // of that - Awaiting Payment, still payable - is what the page then renders, rather
+    // than a locally composed screen that a refresh would contradict.
+    this.notice.set('order-placed');
+    this.selectedMethod.set(null);
+    this.checkout.reload();
   }
 
   private onProcessFailed(failure: unknown): void {
@@ -331,7 +466,10 @@ export class PaymentPage {
           currency: order.currency,
           order_id: order.order_id,
           name: this.businessName() ?? undefined,
-          description: order.sales_order,
+          // The CANONICAL reference, so an invoice payment describes itself as the
+          // invoice it is. The deprecated `sales_order` alias would print an invoice
+          // name under an order's label.
+          description: order.reference_name,
           prefill: this.prefill(),
         },
         {
@@ -346,7 +484,7 @@ export class PaymentPage {
         this.actionFailureSignal.set({
           kind: 'generic',
           message: razorpayUnavailableMessage(),
-          salesOrder: order.sales_order,
+          salesOrder: order.reference_name,
         });
         return;
       }
@@ -359,12 +497,13 @@ export class PaymentPage {
    * The buyer closed the modal.
    *
    * Not a failure, and emphatically not a rollback: `process_payment` already committed
-   * the Sales Order before the modal opened. The page stays put with a retry, and a
-   * reload will legitimately return the order-backed shape.
+   * the Sales Order before the modal opened. The obligation is re-read so the page
+   * shows where the server now thinks it stands, and the retry pays the same request.
    */
   private onProviderDismissed(): void {
     this.awaitingProvider.set(false);
     this.dismissed.set(true);
+    this.checkout.reload();
   }
 
   /**
@@ -372,6 +511,8 @@ export class PaymentPage {
    *
    * Nothing is presented as paid until `verify_payment` returns. The callback's word is
    * not evidence - the server independently fetches and validates the provider records.
+   * Once it has, the obligation is re-read and the authoritative receipt is what the
+   * buyer sees.
    */
   private onProviderSuccess(response: RazorpayHandlerResponse): void {
     this.awaitingProvider.set(false);
@@ -383,13 +524,11 @@ export class PaymentPage {
     this.verifying.set(true);
 
     this.api.verifyPayment(response).subscribe({
-      next: (verified) => {
+      next: () => {
         this.verifying.set(false);
-        this.outcome.set({
-          kind: 'verified',
-          salesOrder: verified.sales_order,
-          paymentId: verified.payment_id,
-        });
+        this.notice.set('payment-received');
+        this.selectedMethod.set(null);
+        this.checkout.reload();
       },
       error: (failure: unknown) => {
         this.verifying.set(false);
@@ -404,18 +543,19 @@ export class PaymentPage {
     if (data === undefined) {
       return null;
     }
-    return isCartBacked(data) ? data.cart.company : data.company;
+    return isCartBacked(data) ? data.cart.company : (data.company ?? null);
   }
 
   /**
    * Buyer details for the modal, only where the contract actually supplies them.
    *
    * Cart-backed responses carry a resolved contact with an email and phone. The
-   * order-backed shape carries only a contact *record name*, which is not an email
-   * address - so nothing is prefilled there rather than guessing.
+   * document projections carry no contact details at all - the committed-cart one has
+   * only a record *name*, which is not an email address, and the clean Phase 34
+   * projections publish none - so nothing is prefilled there rather than guessing.
    */
   private prefill(): { name?: string; email?: string; contact?: string } | undefined {
-    const data = this.checkout.value();
+    const data: PaymentCheckoutDto | undefined = this.checkout.value();
     if (data === undefined || !isCartBacked(data) || data.contact === null) {
       return undefined;
     }

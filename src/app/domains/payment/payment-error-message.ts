@@ -7,7 +7,13 @@ import type { YobApiError } from '../../foundation/network/yob-api-error';
  * and two of them are actively dangerous to describe wrongly.
  */
 export type PaymentFailureKind =
-  /** The link itself is unusable. Terminal on this page. */
+  /**
+   * The credential is unusable - unknown, blank or expired.
+   *
+   * Terminal *on this page*, which is not the same as terminal for the obligation: an
+   * expired credential is rotated on the same Payment Request by Pay Now in the
+   * account area. So this kind offers that route instead of a dead end.
+   */
   | 'link-unusable'
   /** The cart changed before commitment; a new payment must be started from checkout. */
   | 'stale'
@@ -52,21 +58,25 @@ export interface PaymentFailure {
 export function paymentFailure(error: YobApiError): PaymentFailure {
   switch (error.code) {
     case 'checkout_token_invalid':
-      // Also what a **revoked** token answers - the server clears it on settlement. So
-      // this is very often "you already paid", and the frontend cannot tell the two
-      // apart: same code, same status. Wording that told a paying customer their link
-      // was invalid would be wrong in the more common case, so it leads with the
-      // likely one and stays true for the other.
+      // SINCE 3.15.0 this means what it says. It used to also be the answer for a
+      // token the server revoked on settlement, so the wording had to hedge between
+      // "invalid" and "you already paid" - the frontend could not tell them apart.
+      // A paid, cancelled or reference-cancelled obligation now RENDERS as a status
+      // page instead, so the only remaining causes are an unknown or blank token.
       return {
-        kind: 'terminal',
-        message: $localize`:@@payment.error.linkClosed:This payment link is closed. If you have already paid, your order is confirmed - check your orders or contact us.`,
+        kind: 'link-unusable',
+        message: $localize`:@@payment.error.linkInvalid:This payment link is not valid. If you have an account with us, you can find anything still owing under your orders.`,
         salesOrder: null,
       };
 
     case 'checkout_token_expired':
+      // An expired CREDENTIAL, not a closed obligation - and the two must not be
+      // worded alike. The obligation is very often still payable: Pay Now in the
+      // account area rotates the credential on the same Payment Request, so the buyer
+      // is sent there rather than told to start again and risk ordering twice.
       return {
-        kind: 'terminal',
-        message: $localize`:@@payment.error.linkExpired:This payment link has expired. Please start checkout again.`,
+        kind: 'link-unusable',
+        message: $localize`:@@payment.error.linkExpired:This payment link has expired. Sign in and open your orders to pay this from Pending payments.`,
         salesOrder: null,
       };
 

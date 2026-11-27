@@ -92,6 +92,42 @@ export type MockScenario =
   /** verify_payment reports the obligation already settled by a different payment. */
   | 'payment-already-processed'
   /**
+   * The public link carries a **merchant-raised Sales Order** (Phase 34).
+   *
+   * Not reachable through the storefront at all: these obligations are created from the
+   * Desk, and the projection is deliberately different from the committed-cart one -
+   * display names only, no docnames.
+   */
+  | 'payment-sales-order-source'
+  /** The public link carries a **Sales Invoice**, with its own accounting outstanding. */
+  | 'payment-sales-invoice-source'
+  /** Settled in full: the link is a persistent receipt and offers no payment. */
+  | 'payment-paid'
+  /** Part collected, balance still payable - a receipt AND a pay action. */
+  | 'payment-partially-paid'
+  /** The obligation was cancelled: status page, no action. */
+  | 'payment-cancelled'
+  /** A previous attempt did not complete; the obligation is still payable. */
+  | 'payment-failed'
+  /**
+   * A provider attempt is live.
+   *
+   * Reachable in the real backend only by abandoning a payment mid-flight, which a
+   * deterministic fake cannot leave half-finished.
+   */
+  | 'payment-processing'
+  /** Pay Later already chosen: committed, unpaid, `Awaiting Payment`, still payable. */
+  | 'payment-awaiting'
+  /**
+   * `get_pending_payments` fails while the order list still works.
+   *
+   * A knob because the orders page must keep rendering its history when the
+   * obligations section cannot load, and `server-error` would break both.
+   */
+  | 'pending-payments-unavailable'
+  /** `get_payment_link` refuses - the obligation closed since the list was read. */
+  | 'pending-payment-link-unavailable'
+  /**
    * Deleting an Address or Contact answers 409 `*_in_use`.
    *
    * A knob because the refusal comes from links a mock cart and mock order do not
@@ -236,7 +272,19 @@ export class MockApiScenario {
       scenario === 'storefront-filter-refused' ||
       scenario === 'category-filters-unavailable' ||
       scenario === 'route-content-unavailable' ||
-      scenario === 'product-suggestions-unavailable'
+      scenario === 'product-suggestions-unavailable' ||
+      // Phase 34. A browser test opens a public payment link directly, so every state
+      // and every source it must render has to be settable from the URL.
+      scenario === 'payment-sales-order-source' ||
+      scenario === 'payment-sales-invoice-source' ||
+      scenario === 'payment-paid' ||
+      scenario === 'payment-partially-paid' ||
+      scenario === 'payment-cancelled' ||
+      scenario === 'payment-failed' ||
+      scenario === 'payment-processing' ||
+      scenario === 'payment-awaiting' ||
+      scenario === 'pending-payments-unavailable' ||
+      scenario === 'pending-payment-link-unavailable'
     ) {
       this.scenario.set(scenario);
       this.sparesAuth.set(true);

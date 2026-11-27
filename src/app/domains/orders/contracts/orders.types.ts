@@ -138,3 +138,77 @@ export interface OrderDetailDto {
   readonly taxes: readonly unknown[];
   readonly payment_logs: readonly OrderPaymentLogDto[];
 }
+
+/**
+ * One of the signed-in customer's own unpaid obligations (API 3.15.0, Phase 34).
+ *
+ * ## Why this exists
+ *
+ * Until Phase 34 an obligation the buyer walked away from was unreachable. Closing the
+ * payment tab, or choosing Pay Later, left a real Draft Sales Order and a live link
+ * that nothing in the storefront could find again - and returning to the cart does not
+ * help, because after commitment the Cart is `Ordered` and Proceed answers
+ * `cart_not_found`.
+ *
+ * ## It deliberately carries no token
+ *
+ * A list may be cached by a browser or written to a log, so the bearer credential is
+ * not in it. {@link PaymentLinkDto} is how the path is obtained, one obligation at a
+ * time, on an explicit action.
+ *
+ * ## Tenant scope is the server's
+ *
+ * The Customer comes from the trusted auth context and is the only filter applied; a
+ * Payment Request name is not an input to the list at all. The frontend renders what it
+ * is given and never filters for security - a client-side filter would be a disclosure
+ * bug wearing a safety costume.
+ */
+export interface PendingPaymentEntryDto {
+  /** The obligation. Pass this to `get_payment_link` and nothing else. */
+  readonly payment_request: string;
+  /**
+   * **CANONICAL.** What kind of document owes the money.
+   *
+   * `Cart` appears for a legacy row issued before the reference moved to a Sales
+   * Order; it is a real possibility in the published enum, not a placeholder.
+   */
+  readonly reference_doctype: 'Sales Order' | 'Sales Invoice' | 'Cart';
+  /** **CANONICAL.** Its name, and what the buyer quotes. */
+  readonly reference_name: string;
+  /** `YYYY-MM-DD`, or null where the reference has no date. */
+  readonly date: string | null;
+  readonly currency: string;
+  readonly requested_amount: number;
+  readonly collected_amount: number;
+  readonly remaining_amount: number;
+  /**
+   * A YOB collection status - the same vocabulary as `PaymentState`, typed loosely
+   * here because the contract publishes this one as a plain string rather than the
+   * enum. Rendered through `collectionStatusLabel`, which handles every published
+   * value and degrades safely on an unknown one.
+   */
+  readonly collection_status: string;
+  /** Whether a payment may be started. False rows are shown, without an action. */
+  readonly payable: boolean;
+}
+
+/**
+ * Pay Now: the path back to an **existing** obligation.
+ *
+ * Never creates a second Payment Request or Sales Order, and rotates an expired
+ * credential on that same obligation - which is what makes a Pay Later order from last
+ * week payable again.
+ *
+ * `payment_url` is a **relative** path (`/payment/<token>`), exactly as
+ * `proceed_to_payment` returns it. It is routed to as given; building an absolute URL
+ * in the SPA would hard-code an origin the backend owns.
+ */
+export interface PaymentLinkDto {
+  readonly payment_request: string;
+  /** The bearer credential. Routed to, never stored or logged. */
+  readonly token: string;
+  /** Relative path. Use this rather than composing one from {@link token}. */
+  readonly payment_url: string;
+  readonly remaining_amount: number;
+  readonly currency: string;
+}

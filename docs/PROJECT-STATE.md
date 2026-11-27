@@ -3,6 +3,42 @@
 Use this file to keep assumptions visible without turning normal development into heavy documentation.
 Update it only for durable project-level facts or important unresolved contract issues.
 
+## INVALIDATED - Checkout tokens are no longer revoked on settlement (Phase 34, API 3.15.0)
+
+Two durable facts recorded for Phase 12/13 are **no longer true**, and both shaped UI
+wording that has now been corrected:
+
+- *"The checkout token ... is revoked only once payment settles."*
+- *"A **revoked** token answers `checkout_token_invalid`, which is what a buyer sees
+  after paying and refreshing."*
+
+`get_checkout_data` is now a payment **and status** endpoint. A paid, cancelled or
+reference-cancelled obligation **renders**, with `state.is_payable = false` and an
+empty `payment_methods`, where it previously answered `checkout_token_invalid`. An
+expired credential is still refused.
+
+Consequences that are now project-level facts:
+
+- `checkout_token_invalid` means what it says - unknown or blank. The hedged "this link
+  is closed, if you have already paid your order is confirmed" wording is gone.
+- `checkout_token_expired` is **not** terminal for the obligation. The authenticated
+  `order.get_payment_link` rotates the credential on the *same* Payment Request, so the
+  buyer is pointed at their orders rather than told to start again - which previously
+  risked a second order for money already owed once.
+- The payment page may receive **four** projections, not two: cart, Sales Order
+  (strict backend *or* legacy committed-cart), Sales Invoice, and a status-only view
+  carrying a reference and `items: []`. Document fields are therefore optional.
+- `source_kind` is **provenance, not payload**: a committed cart answers
+  `source_kind: 'cart'` with a Sales Order payload, so `source_doctype` remains the
+  discriminator.
+- `sales_order` on the payment responses is **deprecated** (`x-deprecated-response-fields`,
+  since 3.15.0) and carries an *invoice* name for an invoice-origin request. The
+  canonical pair is `reference_doctype` + `reference_name`.
+
+Still true and unchanged: the Payment Request is an immutable obligation, the backend
+owns every amount, the frontend sends no amount/currency/customer, and the token stays
+a bearer credential that lives only in the URL.
+
 ## CONFIRMED - Cart coupon (Phase 16, 2026-08-14)
 
 **Where it lives.** Coupon UI exists **only on the cart**, in the summary column
@@ -2312,6 +2348,8 @@ asserts they do not survive.
 - A **revoked** token answers `checkout_token_invalid`, which is what a buyer sees
   after paying and refreshing. The wording no longer calls their link invalid; it
   reads as closed, and mentions that a completed payment is confirmed.
+  **SUPERSEDED by Phase 34 (API 3.15.0)** - settled tokens are no longer revoked and a
+  paid link renders a receipt; see the entry at the top of this file.
 - `checkout_token_expired`, `payment_already_processed` and `payment_signature_invalid`
   are **terminal**: the payment controls are withdrawn rather than inviting an attempt
   that must fail.
@@ -2387,6 +2425,8 @@ Checkout -> proceed_to_payment -> immutable Payment Request, backed by the CART
   revalidated, and later cart edits cannot invalidate a committed payment.
 - The checkout token survives the Cart -> Sales Order transition, so `/payment/:token`
   keeps working across refresh and retry. It is revoked only once payment settles.
+  **SUPERSEDED by Phase 34 (API 3.15.0)** - it is not revoked on settlement at all; the
+  link persists as a receipt. See the entry at the top of this file.
 - **The frontend never calculates or sends an authoritative amount or currency**, and
   never sends a cart id, customer, fingerprint or payment method. The server derives
   all of it from the session.

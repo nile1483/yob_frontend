@@ -8,8 +8,8 @@ the full package (markdown + OpenAPI + Postman + examples) is mirrored at
 
 | File | Version | Contents |
 |---|---|---|
-| `openapi.json` | **3.13.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse and the Phase 30B target-progress block |
-| `postman_collection.json` | 3.13.0 | runnable requests, including the family → resolve → add-to-cart flow |
+| `openapi.json` | **3.15.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block and the Phase 34 unified payment contract |
+| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0/3.15.0** by the backend, so it carries no `get_pending_payments` or `get_payment_link` request. Mirrored verbatim; raise it upstream rather than editing it here |
 | `live/` | 2.0.0 (**superseded**) | a 2026-08-13 response capture, kept for history only |
 
 The table above went stale between 3.4.0 and 3.8.0 while the JSON itself was
@@ -19,6 +19,61 @@ it. Per-version detail for every release lives in
 [`docs/api-handoff/API-CHANGELOG.md`](../../docs/api-handoff/API-CHANGELOG.md),
 which is the backend's own changelog and is not summarised again here; only the
 newest release is described below.
+
+## What changed in 3.15.0 (Phase 34)
+
+**Additive, and the storefront consumes it as of this phase.** No field was removed
+or renamed, so an older build keeps working untouched.
+
+`get_checkout_data` is now a payment **and status** endpoint. Four new keys sit beside
+the existing ones:
+
+* `source_kind` — `cart | sales_order | sales_invoice`. **Provenance, not payload.** A
+  committed cart answers `cart` while its payload is the Sales Order shape, so
+  `source_doctype` remains the discriminator. Switching the union on `source_kind`
+  would look for a cart object that is not there.
+* `money` — `requested_amount`, `collected_amount`, `remaining_amount` and
+  `payable_now`. **`payable_now` is the only amount a payment may start for**, and is
+  clamped by the reference document's own ceiling, so it is not simply the remainder.
+  Nothing is derived client-side.
+* `state` — `collection_status` (eight values, `Awaiting Payment` and `Processing`
+  among them) and `is_payable`. Render a payment action only when `is_payable`.
+* `receipt` — present once anything has been collected, with the provider reference
+  **already truncated**.
+
+**A paid, cancelled or reference-cancelled link now renders** as a status page with
+`is_payable: false` and an empty `payment_methods`, where it previously answered
+`checkout_token_invalid`. An expired credential is still refused. So a settled token is
+no longer revoked, and the error wording that used to hedge towards "you have probably
+already paid" is gone.
+
+**`reference_doctype` + `reference_name` are the canonical identification** of the paid
+document on both `process_payment` and `verify_payment`. `sales_order` is a
+**deprecated** alias (`x-deprecated-response-fields`, since 3.15.0): it carries the same
+*name*, which for an invoice-origin request means an invoice name under a field called
+`sales_order`. It is not a discriminator and nothing may branch on it.
+
+**Two new authenticated endpoints** close the abandoned-payment gap:
+
+* `order.get_pending_payments` — the signed-in customer's own unpaid obligations. Takes
+  **no parameters** (the customer comes from the session and is the only filter) and
+  returns **no bearer token**.
+* `order.get_payment_link` — Pay Now. A POST, because it may rotate an expired
+  credential on the **same** Payment Request. Never creates a second Payment Request or
+  Sales Order, and answers `order_not_found` identically for an unknown request and for
+  another customer's. `payment_url` is the relative `/payment/<token>`.
+
+Collection tracking posts **no accounting entry** — no Payment Entry, no Journal Entry,
+nothing in the ledger — so a Sales Invoice's own
+`invoice_accounting_outstanding` is published separately and labelled, and may
+legitimately disagree with what YOB has collected. The one thing the contract asks the
+UI not to do is show them as two unlabelled numbers.
+
+**Current limitation:** at most **one successful Razorpay payment per Payment Request**,
+because a Payment Request carries exactly one provider order. After one settles, the
+gateway may be withheld even with a balance outstanding; the remainder is recorded
+manually from the Desk. Multiple online instalments would need a provider-attempt
+DocType that does not exist yet.
 
 ## What changed in 3.13.0 (Phase 30B)
 

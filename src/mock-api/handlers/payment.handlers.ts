@@ -4,6 +4,7 @@ import { type MockReply, mockSuccess, mockYobError } from '../core/mock-reply';
 import {
   MOCK_AMOUNT,
   MOCK_AMOUNT_PAISE,
+  MOCK_BACKEND_SALES_ORDER,
   MOCK_CHECKOUT_TOKEN,
   MOCK_CURRENCY,
   MOCK_METHOD_PAY_LATER,
@@ -11,6 +12,7 @@ import {
   MOCK_PAYMENT_REQUEST,
   MOCK_RAZORPAY_KEY,
   MOCK_RAZORPAY_ORDER_ID,
+  MOCK_SALES_INVOICE,
   MOCK_SALES_ORDER,
 } from '../fixtures/payment.fixture';
 
@@ -121,6 +123,8 @@ const processPayment: MockHandler = (ctx) => {
   }
 
   if (method.method_code === MOCK_METHOD_RAZORPAY.method_code) {
+    const reference = paidReference(ctx);
+
     return mockSuccess(
       {
         payment_method: 'razorpay',
@@ -130,7 +134,13 @@ const processPayment: MockHandler = (ctx) => {
         // `get_checkout_data` reports, on purpose.
         amount: MOCK_AMOUNT_PAISE,
         currency: MOCK_CURRENCY,
-        sales_order: MOCK_SALES_ORDER,
+        // CANONICAL (3.15.0), and for an invoice obligation these two disagree with
+        // the alias below in exactly the way the contract warns about: the alias
+        // carries an INVOICE name under a field called `sales_order`. A client that
+        // branched on it would be wrong here, and the mock makes that reachable.
+        reference_doctype: reference.reference_doctype,
+        reference_name: reference.reference_name,
+        sales_order: reference.reference_name,
         payment_request: MOCK_PAYMENT_REQUEST,
       },
       { status: 201 },
@@ -183,15 +193,45 @@ const verifyPayment: MockHandler = (ctx) => {
     });
   }
 
+  const reference = paidReference(ctx);
+
+  // The money is recorded BEFORE the reply, so the reload the page performs next sees
+  // a settled obligation - a receipt where the error page used to be.
+  ctx.payment.settle();
+
   return mockSuccess(
     {
-      sales_order: MOCK_SALES_ORDER,
+      reference_doctype: reference.reference_doctype,
+      reference_name: reference.reference_name,
+      sales_order: reference.reference_name,
       payment_request: MOCK_PAYMENT_REQUEST,
       payment_id: readString(body, 'razorpay_payment_id'),
     },
     { notice: 'Payment verified and order created successfully.' },
   );
 };
+
+/**
+ * Which document this obligation references.
+ *
+ * Derived from the active source, so an invoice scenario reports a Sales Invoice. The
+ * deprecated `sales_order` alias is then set to the same NAME by the callers, which is
+ * what makes the published asymmetry visible to a test.
+ */
+function paidReference(ctx: MockContext): {
+  reference_doctype: 'Sales Order' | 'Sales Invoice';
+  reference_name: string;
+} {
+  if (ctx.scenario === 'payment-sales-invoice-source') {
+    return { reference_doctype: 'Sales Invoice', reference_name: MOCK_SALES_INVOICE };
+  }
+
+  if (ctx.scenario === 'payment-sales-order-source') {
+    return { reference_doctype: 'Sales Order', reference_name: MOCK_BACKEND_SALES_ORDER };
+  }
+
+  return { reference_doctype: 'Sales Order', reference_name: MOCK_SALES_ORDER };
+}
 
 /**
  * Put the mock server into the position the scenario describes.
@@ -210,6 +250,29 @@ function applyPaymentScenario(ctx: MockContext): void {
   }
 
   if (ctx.scenario === 'payment-committed') {
+    ctx.payment.commit();
+  }
+
+  // Phase 34. The source is set before the state, because a merchant-raised source
+  // commits the obligation and narrows the method list as it is selected.
+  if (ctx.scenario === 'payment-sales-order-source') {
+    ctx.payment.setSource('sales_order');
+  } else if (ctx.scenario === 'payment-sales-invoice-source') {
+    ctx.payment.setSource('sales_invoice');
+  }
+
+  if (ctx.scenario === 'payment-paid') {
+    ctx.payment.settle();
+  } else if (ctx.scenario === 'payment-partially-paid') {
+    ctx.payment.collectPart();
+  } else if (ctx.scenario === 'payment-cancelled') {
+    ctx.payment.setStatus('Cancelled');
+  } else if (ctx.scenario === 'payment-failed') {
+    ctx.payment.setStatus('Failed');
+  } else if (ctx.scenario === 'payment-processing') {
+    ctx.payment.setStatus('Processing');
+  } else if (ctx.scenario === 'payment-awaiting') {
+    // Pay Later already chosen: committed, nothing collected, link still payable.
     ctx.payment.commit();
   }
 }

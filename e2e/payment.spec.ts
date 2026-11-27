@@ -41,7 +41,7 @@ test.describe('reaching the page', () => {
     await openPayment(page);
 
     await expect(page.getByTestId('payment-summary')).toBeVisible();
-    await expect(page.getByTestId('payment-amount')).toContainText('135');
+    await expect(page.getByTestId('payment-money-requested')).toContainText('135');
     await expect(page.getByTestId('payment-line')).toHaveCount(1);
     // A cart has not been committed, so there is no order status yet.
     await expect(page.getByTestId('payment-order-status')).toHaveCount(0);
@@ -117,13 +117,19 @@ test.describe('Pay Later', () => {
     await methodOption(page, 'paylater').click();
     await page.getByTestId('payment-pay').click();
 
-    const result = page.getByTestId('payment-result');
-    await expect(result).toBeVisible();
-    await expect(result).toHaveAttribute('data-outcome', 'pay-later');
-    await expect(page.getByTestId('payment-result-status')).toContainText('Unpaid');
-    await expect(page.getByTestId('payment-result-order')).toContainText(SALES_ORDER);
+    // The authoritative state, re-read from the server after the commitment.
+    await expect(page.getByTestId('payment-notice')).toHaveAttribute(
+      'data-notice',
+      'order-placed',
+    );
+    await expect(page.getByTestId('payment-status')).toHaveAttribute(
+      'data-collection-status',
+      'Awaiting Payment',
+    );
+    await expect(page.getByTestId('payment-source-reference')).toContainText(SALES_ORDER);
     // The wording must not claim money changed hands.
     await expect(page.locator('body')).not.toContainText('Payment received');
+    await expect(page.getByTestId('payment-receipt')).toHaveCount(0);
   });
 
   test('does not verify anything', async ({ page }) => {
@@ -137,7 +143,7 @@ test.describe('Pay Later', () => {
     await openPayment(page);
     await methodOption(page, 'paylater').click();
     await page.getByTestId('payment-pay').click();
-    await expect(page.getByTestId('payment-result')).toBeVisible();
+    await expect(page.getByTestId('payment-notice')).toBeVisible();
 
     expect(verifyCalls).toBe(0);
   });
@@ -150,11 +156,19 @@ test.describe('Razorpay', () => {
     await methodOption(page, 'razorpay').click();
     await page.getByTestId('payment-pay').click();
 
-    const result = page.getByTestId('payment-result');
-    await expect(result).toBeVisible();
-    await expect(result).toHaveAttribute('data-outcome', 'verified');
-    await expect(page.getByTestId('payment-result-order')).toContainText(SALES_ORDER);
-    await expect(page.getByTestId('payment-result-payment-id')).toContainText('pay_EXAMPLE0001');
+    // Settled, and rendered from the server's own receipt rather than from the
+    // provider callback - so a refresh shows the same thing.
+    await expect(page.getByTestId('payment-notice')).toHaveAttribute(
+      'data-notice',
+      'payment-received',
+    );
+    await expect(page.getByTestId('payment-status')).toHaveAttribute(
+      'data-collection-status',
+      'Paid',
+    );
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
+    await expect(page.getByTestId('payment-source-reference')).toContainText(SALES_ORDER);
+    await expect(page.getByTestId('payment-pay')).toHaveCount(0);
   });
 
   test('hands the provider the server order id and the provider amount', async ({ page }) => {
@@ -182,7 +196,7 @@ test.describe('Razorpay', () => {
 
     await methodOption(page, 'razorpay').click();
     await page.getByTestId('payment-pay').click();
-    await expect(page.getByTestId('payment-result')).toBeVisible();
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
 
     const body = await page.locator('body').innerText();
     expect(body).not.toContain('fake-signature-not-a-secret');
@@ -196,8 +210,9 @@ test.describe('Razorpay', () => {
 
     await expect(page.getByTestId('payment-dismissed')).toBeVisible();
     // Not treated as a failure, and emphatically not a rollback.
-    await expect(page.getByTestId('payment-result')).toHaveCount(0);
+    await expect(page.getByTestId('payment-receipt')).toHaveCount(0);
     await expect(page.getByTestId('payment-pay')).toBeEnabled();
+    await expect(page.getByTestId('payment-pay')).toContainText('Try again');
     await expectNoHorizontalOverflow(page);
   });
 
@@ -208,7 +223,7 @@ test.describe('Razorpay', () => {
     await page.getByTestId('payment-pay').click();
 
     await expect(page.getByTestId('payment-action-error')).toBeVisible();
-    await expect(page.getByTestId('payment-result')).toHaveCount(0);
+    await expect(page.getByTestId('payment-receipt')).toHaveCount(0);
     await expect(page.getByTestId('payment-pay')).toBeEnabled();
   });
 
@@ -265,9 +280,12 @@ test.describe('failures', () => {
 
     const error = page.getByTestId('payment-load-error');
     await expect(error).toBeVisible();
-    // A revoked token - the state after a successful payment - answers with the same
-    // code, so the wording must not call a paid buyer's link invalid.
-    await expect(error).toContainText('payment link is closed');
+    // SINCE 3.15.0 this code means what it says: a settled obligation renders as a
+    // receipt, so the only causes left are an unknown or blank token.
+    await expect(error).toContainText('not valid');
+    await expect(error).not.toContainText('already paid');
+    // An obligation may still be owed, and the account area is where it is found.
+    await expect(page.getByTestId('payment-go-to-orders')).toHaveAttribute('href', '/orders');
     await expect(page).not.toHaveURL(/login/);
     // The token is never echoed back into the page.
     await expect(page.locator('body')).not.toContainText('not-a-real-token');
@@ -279,6 +297,9 @@ test.describe('failures', () => {
 
     await expect(page.getByTestId('payment-load-error')).toContainText('expired');
     await expect(page.locator('body')).not.toContainText(TOKEN);
+    // An expired CREDENTIAL is not a closed obligation: Pay Now rotates it on the same
+    // Payment Request, so the buyer is pointed there rather than to a dead end.
+    await expect(page.getByTestId('payment-go-to-orders')).toBeVisible();
   });
 
   test('a refused method is replaced by the authoritative list', async ({ page }) => {
@@ -324,7 +345,10 @@ test.describe('the source transition', () => {
     await methodOption(page, 'razorpay').click();
     await page.getByTestId('payment-pay').click();
 
-    await expect(page.getByTestId('payment-result')).toHaveAttribute('data-outcome', 'verified');
+    await expect(page.getByTestId('payment-status')).toHaveAttribute(
+      'data-collection-status',
+      'Paid',
+    );
   });
 });
 
@@ -333,7 +357,7 @@ test.describe('token safety', () => {
     await openPayment(page);
     await methodOption(page, 'paylater').click();
     await page.getByTestId('payment-pay').click();
-    await expect(page.getByTestId('payment-result')).toBeVisible();
+    await expect(page.getByTestId('payment-notice')).toBeVisible();
 
     const leaked = await page.evaluate((token) => {
       const dump = (s: Storage) =>
@@ -366,7 +390,7 @@ test.describe('layout', () => {
 
     await methodOption(page, 'razorpay').click();
     await page.getByTestId('payment-pay').click();
-    await expect(page.getByTestId('payment-result')).toBeVisible();
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
 
     await expectShellUsable(page);
     await expectNoHorizontalOverflow(page);
@@ -377,5 +401,136 @@ test.describe('layout', () => {
 
     await expectShellUsable(page);
     await expectNoHorizontalOverflow(page);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 34: the payment page is also a status page
+// ---------------------------------------------------------------------------
+
+test.describe('persistent receipt', () => {
+  test('a paid link renders a receipt instead of an error', async ({ page }) => {
+    // The behaviour this phase exists for. Before 3.15.0 a settled token was revoked
+    // and this URL answered checkout_token_invalid.
+    await openPayment(page, ['mockScenario=payment-paid']);
+
+    await expect(page.getByTestId('payment-load-error')).toHaveCount(0);
+    await expect(page.getByTestId('payment-status-label')).toContainText('Paid');
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
+    await expect(page.getByTestId('payment-receipt-amount')).toContainText('135');
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('a paid link offers no way to pay again, even after a reload', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-paid']);
+
+    await expect(page.getByTestId('payment-pay')).toHaveCount(0);
+    await expect(page.getByTestId('payment-methods')).toHaveCount(0);
+
+    await page.reload();
+    await page.waitForSelector('[data-testid="payment-receipt"]');
+
+    await expect(page.getByTestId('payment-pay')).toHaveCount(0);
+  });
+
+  test('the receipt shows only a truncated provider reference', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-paid']);
+
+    await expect(page.getByTestId('payment-receipt-reference')).toContainText('…');
+    const body = await page.locator('body').innerText();
+    expect(body).not.toContain('fake-signature-not-a-secret');
+  });
+});
+
+test.describe('collection states', () => {
+  test('Awaiting Payment offers Pay now', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-awaiting']);
+
+    await expect(page.getByTestId('payment-status-label')).toContainText('Awaiting payment');
+    await expect(page.getByTestId('payment-status-guidance')).toContainText(
+      'No payment has been taken',
+    );
+    await expect(page.getByTestId('payment-pay')).toContainText('Pay now');
+  });
+
+  test('Failed offers Try again without claiming a charge', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-failed']);
+
+    await expect(page.getByTestId('payment-status-label')).toContainText('not completed');
+    await expect(page.getByTestId('payment-status-guidance')).toContainText(
+      'Nothing has been charged',
+    );
+    await expect(page.getByTestId('payment-pay')).toContainText('Try again');
+  });
+
+  test('Partially Paid shows every figure and still allows the balance', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-partially-paid']);
+
+    await expect(page.getByTestId('payment-money-requested')).toContainText('135');
+    await expect(page.getByTestId('payment-money-collected')).toContainText('50');
+    await expect(page.getByTestId('payment-money-remaining')).toContainText('85');
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
+    await expect(page.getByTestId('payment-pay')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('Cancelled is a status page with no action', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-cancelled']);
+
+    await expect(page.getByTestId('payment-status-label')).toContainText('Cancelled');
+    await expect(page.getByTestId('payment-pay')).toHaveCount(0);
+    await expect(page.getByTestId('payment-methods')).toHaveCount(0);
+    await expect(page.getByTestId('payment-load-error')).toHaveCount(0);
+  });
+});
+
+test.describe('backend-raised obligations', () => {
+  test('a Sales Order link renders display names and no docnames', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-sales-order-source']);
+
+    await expect(page.getByTestId('payment-summary')).toHaveAttribute(
+      'data-source-kind',
+      'sales_order',
+    );
+    await expect(page.getByTestId('payment-source-reference')).toContainText('SAL-ORD-2026-00009');
+    await expect(page.getByTestId('payment-customer-name')).toContainText('Mock Trading Co');
+    // The clean projection publishes none of these.
+    await expect(page.getByTestId('payment-billing')).toHaveCount(0);
+    await expect(page.getByTestId('payment-contact')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('a Sales Order link offers no Pay Later', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-sales-order-source']);
+
+    await expect(methodOption(page, 'razorpay')).toBeVisible();
+    await expect(methodOption(page, 'paylater')).toHaveCount(0);
+  });
+
+  test('an invoice link separates YOB collection from accounting outstanding', async ({
+    page,
+  }) => {
+    await openPayment(page, ['mockScenario=payment-sales-invoice-source']);
+
+    await expect(page.getByTestId('payment-source-reference')).toContainText('SINV-2026-00002');
+    await expect(page.getByTestId('payment-due-date')).toBeVisible();
+
+    // The one thing the contract asks the UI not to blur: the accounting figure lives
+    // in its own labelled block, apart from the money the link collects.
+    const accounting = page.getByTestId('payment-invoice-accounting');
+    await expect(accounting).toContainText('accounting records');
+    await expect(accounting.getByTestId('payment-money-payable-now')).toHaveCount(0);
+    await expectShellUsable(page);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('an invoice payment settles and reports the invoice', async ({ page }) => {
+    await openPayment(page, ['mockScenario=payment-sales-invoice-source', 'razorpay=success']);
+
+    await methodOption(page, 'razorpay').click();
+    await page.getByTestId('payment-pay').click();
+
+    await expect(page.getByTestId('payment-receipt')).toBeVisible();
+    await expect(page.getByTestId('payment-source-reference')).toContainText('SINV-2026-00002');
   });
 });
