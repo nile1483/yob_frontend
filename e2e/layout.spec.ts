@@ -36,10 +36,17 @@ test('the public shell stays usable at this viewport', async ({ page }) => {
 
   // Header and footer landmarks both survive, including on a narrow phone where the
   // header contents must wrap rather than overflow.
+  //
+  // The brand is located structurally rather than by its text: since Phase 35B it is
+  // whatever the merchant configured - a logo image whose accessible name is the store's
+  // own - and a layout test must not depend on which store is configured.
+  const brand = page.getByRole('banner').getByTestId('public-brand-link');
+  await expect(brand).toBeVisible();
+  await expect(brand).toHaveAttribute('href', '/');
+  // `exact`, because the merchant's footer menu may also hold a "Terms & Conditions".
   await expect(
-    page.getByRole('banner').getByRole('link', { name: 'Your Order Book' }),
+    page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Terms' })).toBeVisible();
 });
 
 test('the guest redirect target stays usable at this viewport', async ({ page }) => {

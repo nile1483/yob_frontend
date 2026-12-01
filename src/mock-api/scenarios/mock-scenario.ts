@@ -199,7 +199,56 @@ export type MockScenario =
    * Header typeahead is supplemental: a failed suggestion must leave the header, the
    * cart, the user menu and the current page entirely usable, and must not retry.
    */
-  | 'product-suggestions-unavailable';
+  | 'product-suggestions-unavailable'
+  /**
+   * `cms.get_config` answers with no logo, no copyright and no footer menu.
+   *
+   * The unconfigured store - and the compatibility claim of Phase 35B, which is that such
+   * a store looks exactly as it did before the fields existed. A knob because the
+   * populated fixture cannot also be the blank one, and because this is the state most
+   * real sites are in on the day the feature ships.
+   */
+  | 'store-unbranded'
+  /**
+   * Both config endpoints answer a `store_logo` path that the **browser** cannot load.
+   *
+   * A published path - it passed the backend's allow-list - behind which the file is gone.
+   * A merchant deleting the attachment while leaving the setting pointed at it is exactly
+   * what this stands in for, and the header must fall back to the wordmark rather than
+   * render the browser's broken-image icon.
+   *
+   * Deliberately **not** the same thing as {@link store-logo-refused}: that one is a
+   * server-side security decision and arrives as `null`, this one arrives as a URL and
+   * fails on load. The fallback is identical; the cause is not, and only one of them says
+   * anything about publication safety.
+   */
+  | 'store-logo-broken'
+  /**
+   * The configured `footer_menu` names a menu `cms.get_menu` answers 404 for.
+   *
+   * How a merchant disables a footer menu without clearing the setting, and the reason
+   * `menu_not_found` must render as *no footer menu* rather than as an error. Distinct
+   * from `menu-missing`, which breaks the header's key: a store may have either menu
+   * without the other.
+   */
+  | 'footer-menu-missing'
+  /**
+   * **Both** config endpoints answer `store_logo: null` for a logo the merchant has
+   * configured.
+   *
+   * The backend's publication-time refusal: `public_logo_url()` publishes a value only
+   * when it can positively establish it is a public attachment of this site, and answers
+   * `null` for anything else - a private path, a private `File` row, an absolute URL, a
+   * filesystem path, a legacy row that never passed document validation. Since API
+   * 3.17.0 `cms.get_config` applies the **same** helper as `cms.get_public_config`, so the
+   * two shells cannot disagree about which logo is safe to show and signing in cannot
+   * reveal a picture a visitor was refused.
+   *
+   * A knob because it is unreachable by behaving correctly - the merchant HAS configured a
+   * logo, and the mock's own is a real public file. Distinct from
+   * {@link store-logo-broken}: there the path IS published and the browser cannot load it.
+   */
+  | 'store-logo-refused';
 
 /**
  * Runtime knobs for the mock API.
@@ -284,7 +333,14 @@ export class MockApiScenario {
       scenario === 'payment-processing' ||
       scenario === 'payment-awaiting' ||
       scenario === 'pending-payments-unavailable' ||
-      scenario === 'pending-payment-link-unavailable'
+      scenario === 'pending-payment-link-unavailable' ||
+      // Phase 35B. Branding and the footer are drawn by the shell on every page, so a
+      // browser test has to be able to choose the store's configuration from the URL it
+      // signs in on.
+      scenario === 'store-unbranded' ||
+      scenario === 'store-logo-broken' ||
+      scenario === 'store-logo-refused' ||
+      scenario === 'footer-menu-missing'
     ) {
       this.scenario.set(scenario);
       this.sparesAuth.set(true);

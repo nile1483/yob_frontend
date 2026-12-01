@@ -743,13 +743,107 @@ default_price_list
 default_privacy_page
 default_terms_page
 default_warehouse
+footer_copyright
+footer_menu
 store_domain
 store_logo
 store_name
 ```
 
-Verified live. Confirmed authenticated, so it cannot bootstrap public sign-in pages
-unless the backend changes that security contract.
+Verified live. Confirmed authenticated, so it cannot bootstrap public sign-in pages.
+Since API 3.17.0 that is what `cms.get_public_config` is for; this endpoint's gate is
+unchanged.
+
+**Since API 3.16.0** the response carries `footer_copyright` and `footer_menu`, both
+`null` on a store where the merchant has configured nothing. `footer_copyright` is
+returned **exactly as typed** - a `{year}` token is left literal and the storefront
+resolves it - and `footer_menu` is a `menu_key` for the existing `cms.get_menu`, not a
+docname and not a second menu endpoint. `store_logo` is unchanged and pre-dates that
+release: a site-relative public path, consumed unprefixed.
+
+This endpoint stays authenticated, and Phase 35B did **not** weaken it: it carries the
+company, warehouse, currency, price list and payment configuration that only a signed-in
+buyer may see. A visitor reads `cms.get_public_config` instead - see below.
+
+### Public store branding - 1
+
+```text
+GET yob_storefront.api.cms.get_public_config    public
+```
+
+Input: none.
+
+Added in API 3.17.0, and the branding behind the signed-out shell - the frame around an
+anonymous `/pages/:slug` and the sign-in screen, both of which previously rendered with
+no logo, no footer copyright and no footer navigation.
+
+**Exactly four keys**, always present, each `null` when unconfigured, and each identical
+in meaning to its `get_config` counterpart:
+
+```text
+store_name
+store_logo
+footer_copyright
+footer_menu
+```
+
+It is **not** a public `get_config`. It carries no company, warehouse, currency, price
+list, payment configuration or domain, and the backend builds it field by field so a
+field added to `YOB Store Settings` later cannot appear in it by accident. Type it as a
+closed shape, and do not start reading a wider field from the public shell.
+
+`store_logo` is additionally **re-validated at publication** here: anything the backend
+cannot positively establish as a public attachment of the site - a private path, a
+private `File` row, an absolute URL, a filesystem path - is answered as `null`. So an
+unsafe or unverifiable logo arrives as an ordinary absence and the storefront renders its
+bundled wordmark. The client performs no file-security check of its own.
+
+`footer_menu` is a `menu_key`, not a tree. Resolve it through `cms.get_public_menu`.
+
+### Public storefront menu - 1
+
+```text
+GET yob_storefront.api.cms.get_public_menu    public
+```
+
+Input: `menu_key` query, required.
+
+Added in API 3.17.0. Same resolver, same `MenuResponse` shape and same publishing rules
+as `cms.get_menu`, so one client renderer serves both shells.
+
+**It is deliberately not a public `get_menu`.** `cms.get_menu` is unchanged and still
+application-gated; it answers for *any* enabled menu, so opening it would publish the
+merchant's whole category navigation to anyone who guessed a key. This endpoint instead
+narrows *which* menus it will answer for: only a menu the merchant has explicitly
+designated public, which today means the one selected as `YOB Store Settings.footer_menu`
+and returned by `cms.get_public_config`. The client proposes a key and the server
+authorises it.
+
+A key that is **not public**, a disabled menu and a menu that does not exist all answer
+the same `menu_not_found` (404), so this cannot be used to enumerate a merchant's menus
+and nothing may branch on the difference. `validation_failed` (422) for a missing key.
+
+The storefront must never ask this endpoint for the header menu.
+
+### Public storefront page - 1
+
+```text
+GET yob_storefront.api.cms.get_public_page    public
+```
+
+Input: `slug` query, required.
+
+Added in API 3.16.0, and the **only** page endpoint a guest may call. Same
+`PageResponse` shape as the authenticated `cms.get_page`, and narrower in every
+direction: no session, no application access, no Customer; published pages only, with
+an unpublished page and an unknown slug answering one indistinguishable
+`page_not_found` (404); and `product_grid` and `target_progress` blocks dropped before
+projection, because each describes one buyer. A page holding one still serves its other
+blocks, so the same slug legitimately returns fewer blocks to a visitor than to a
+signed-in buyer.
+
+`cms.get_page` is untouched and still requires the storefront Customer. The storefront
+serves `/pages/:slug` from whichever endpoint the visitor's session allows.
 
 `allow_guest_purchase` arrives as the integer `0`/`1`, not a JSON boolean - true of
 Frappe check fields generally (`is_group`, `is_primary_address`, `is_shippable`, …).

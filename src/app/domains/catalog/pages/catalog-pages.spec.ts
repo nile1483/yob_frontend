@@ -14,6 +14,7 @@ import { SessionStore } from '../../../foundation/session/session.store';
 import { YOB_CLIENT_ERROR_CODES, YobApiError } from '../../../foundation/network/yob-api-error';
 import { CatalogApi } from '../data/catalog.api';
 import { answerRouteContent } from '../../content/route-content.testing';
+import { answerStoreConfig } from '../../content/store-config.testing';
 
 const CONFIG: YobApiConfig = { methodBasePath: '/api/method/', application: 'TEST_APP' };
 
@@ -55,6 +56,7 @@ describe('catalog pages', () => {
   afterEach(() => {
     scenario.reset();
     answerRouteContent(http);
+    answerStoreConfig(http);
     http.verify();
   });
 
@@ -688,6 +690,7 @@ describe('catalog pages', () => {
         request.flush({ message: { data: { key: 'main', label: 'Main', items: [] } } });
       }
       answerRouteContent(ctx.http);
+      answerStoreConfig(ctx.http);
       ctx.http.verify();
     });
 
@@ -757,6 +760,9 @@ describe('catalog pages', () => {
       ctx.http
         .expectOne((r) => r.url.includes('get_item'))
         .flush(RAW_FRAPPE_403, { status: 403, statusText: 'Forbidden' });
+      // Since Phase 35B the shell's branding is a `resource`, and a resource registers a
+      // pending task - so an unanswered config request keeps the app unstable too.
+      answerStoreConfig(ctx.http);
       await harness.fixture.whenStable();
 
       const root = harness.fixture.nativeElement as HTMLElement;

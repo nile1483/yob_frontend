@@ -225,10 +225,35 @@ describe('secure header', () => {
 
       // The desktop row and the drawer read the same store. Two requests here would mean
       // two datasets that could disagree.
+      //
+      // Keyed to `main` since Phase 35B: the footer asks for its own independent menu, so
+      // this counts the header's tree rather than every menu the page loads.
       const menuCalls = mockRequestLog().filter(
-        (record) => record.rpcMethod === 'yob_storefront.api.cms.get_menu',
+        (record) =>
+          record.rpcMethod === 'yob_storefront.api.cms.get_menu' &&
+          record.params['menu_key'] === 'main',
       );
       expect(menuCalls).toHaveLength(1);
+    });
+
+    it('keeps the header menu and the footer menu entirely separate', async () => {
+      const view = await open();
+
+      // The regression this phase most easily causes: a footer menu that replaced,
+      // merged with or re-keyed the header's. Two keys, two requests, and the header's
+      // own tree is still the one the merchant published under `main`.
+      const keys = mockRequestLog()
+        .filter((record) => record.rpcMethod === 'yob_storefront.api.cms.get_menu')
+        .map((record) => record.params['menu_key']);
+
+      expect(keys).toContain('main');
+      expect(keys).toContain('footer');
+      expect(keys.filter((key) => key === 'main')).toHaveLength(1);
+
+      // And the header still shows the header tree, not the footer's.
+      const labels = view.all('nav-link').map((el) => el.getAttribute('data-label'));
+      expect(labels).toContain('Catalog');
+      expect(labels).not.toContain('Privacy Policy');
     });
 
     it('asks for no suggestions until somebody types', async () => {

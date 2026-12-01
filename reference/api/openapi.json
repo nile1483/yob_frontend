@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "YOB Storefront & Auth API \u2014 frontend contract",
-  "version": "3.15.0",
+  "version": "3.17.0",
   "description": "Frappe RPC API. Every response is wrapped by Frappe in an outer `message` object; inside is the YOB envelope (`data` plus optional `notice`/`meta` on success, `errors[]` on failure). There is no `success` boolean: branch on HTTP status, then `errors[0].code`.\n\nAuthenticated storefront endpoints need the HttpOnly `sid` cookie and, for non-GET, `X-Frappe-CSRF-Token`.\n\nThe three payment endpoints are PUBLIC. `/payment/<token>` requires NO storefront session: `get_checkout_data` and `process_payment` are authorized by the checkout token, and `verify_payment` by Razorpay's HMAC signature. Do not place them behind a session guard.\n\nSee FRONTEND-CONTRACT.md for prose that this document cannot fully express."
  },
  "servers": [
@@ -4768,6 +4768,8 @@
            "default_privacy_page": null,
            "default_terms_page": null,
            "default_warehouse": null,
+           "footer_copyright": "\u00a9 {year} Example Trading Co. All rights reserved.",
+           "footer_menu": "footer",
            "store_domain": "storefront.example",
            "store_logo": null,
            "store_name": "Example Store"
@@ -4789,7 +4791,7 @@
       }
      }
     },
-    "description": "**AUTHENTICATED STOREFRONT**",
+    "description": "**AUTHENTICATED STOREFRONT**\n\n**Phase 35A additive fields, both optional and both `null` on an unconfigured site:**\n\n* `footer_copyright` -- the merchant's footer line, returned EXACTLY as typed. A `{year}` token is left literal and is the storefront's to resolve; the server never formats a date into it.\n* `footer_menu` -- the `menu_key` of a second, independent `YOB Storefront Menu` to render in the footer. Pass it straight to `cms.get_menu`; there is no footer-specific menu endpoint. A blank value means no footer menu, and a disabled or deleted menu answers `menu_not_found` there, which the storefront renders as no footer menu.\n\n`store_logo` is unchanged and pre-dates this phase: a site-relative path such as `/files/logo.png`, or `null` when the merchant has set none, in which case the storefront keeps its own default.",
     "parameters": []
    }
   },
@@ -5977,6 +5979,134 @@
      },
      "4XX": {
       "description": "`page_not_found` (404) -- unknown OR unpublished.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/method/yob_storefront.api.cms.get_public_page": {
+   "get": {
+    "summary": "get_public_page",
+    "operationId": "yob_storefront.api.cms.get_public_page",
+    "tags": [
+     "cms"
+    ],
+    "security": [
+     {}
+    ],
+    "description": "**PUBLIC (GUEST)**\n\nA published storefront page for a visitor who is NOT signed in -- the route behind merchant-managed legal and information pages such as Privacy Policy and Terms & Conditions.\n\nDiffers from `cms.get_page`, which requires storefront application access AND a Customer profile, in being narrower in every direction:\n\n* no session, no application access, no Customer;\n* published pages only -- an unpublished page and an unknown slug both answer `page_not_found`, deliberately indistinguishable;\n* CUSTOMER-SCOPED BLOCKS ARE OMITTED. `product_grid` and `target_progress` are dropped before projection, because both describe one buyer. A public page that holds one still serves its other blocks;\n* the response is customer-independent and therefore safe to cache.\n\nGuest receives no DocType permission from this endpoint.",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "example": "privacy-policy"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success envelope. Same page shape as `cms.get_page`, with customer-scoped block types never present.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PageResponse"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "`page_not_found` (404) -- unknown OR unpublished. `validation_failed` (422) -- no slug given.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/method/yob_storefront.api.cms.get_public_config": {
+   "get": {
+    "summary": "get_public_config",
+    "operationId": "yob_storefront.api.cms.get_public_config",
+    "tags": [
+     "cms"
+    ],
+    "security": [
+     {}
+    ],
+    "description": "**PUBLIC (GUEST)**\n\nMerchant branding for the SIGNED-OUT storefront shell -- the frame around `cms.get_public_page`, and the sign-in screen.\n\nThis is NOT a public `cms.get_config`. That endpoint keeps its storefront application gate and is unchanged: it carries the company, warehouse, currency, price list and payment configuration, none of which belongs to an anonymous visitor. This is a separate, strictly smaller projection built field by field, so a field added to `YOB Store Settings` later cannot appear here by accident.\n\nExactly four keys, always present, each `null` when unconfigured:\n\n* `store_name`\n* `store_logo` -- a site-relative path such as `/files/logo.png`. A private File is refused at save, so it can never be published here\n* `footer_copyright` -- returned exactly as typed; a `{year}` token is left literal for the client to resolve\n* `footer_menu` -- a `menu_key`, NOT a menu tree. Resolve it through `cms.get_public_menu`",
+    "responses": {
+     "200": {
+      "description": "Success envelope.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Success"
+        },
+        "example": {
+         "message": {
+          "data": {
+           "footer_copyright": "\u00a9 {year} Example Trading Co. All rights reserved.",
+           "footer_menu": "footer",
+           "store_logo": "/files/logo.png",
+           "store_name": "Example Store"
+          },
+          "notice": "Public store config loaded"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/method/yob_storefront.api.cms.get_public_menu": {
+   "get": {
+    "summary": "get_public_menu",
+    "operationId": "yob_storefront.api.cms.get_public_menu",
+    "tags": [
+     "cms"
+    ],
+    "security": [
+     {}
+    ],
+    "description": "**PUBLIC (GUEST)**\n\nOne menu the merchant has PUBLISHED TO THE PUBLIC, for the signed-out shell. Same resolver, same response shape and same publishing rules as `cms.get_menu`, so one client renderer serves both shells.\n\n`cms.get_menu` is unchanged and still application-gated. It answers for ANY enabled menu, so opening it would publish the merchant's whole category navigation to anyone who guessed a key. This endpoint instead narrows WHICH menus it will answer for: only a menu the merchant has explicitly designated public, which today means the one selected as `YOB Store Settings.footer_menu` and returned by `cms.get_public_config`. The client proposes a key and the server authorises it.\n\nA key that is not public, a disabled menu and a menu that does not exist all answer the same `menu_not_found`, so this cannot be used to enumerate a merchant's menus. Unpublished Storefront Page destinations are dropped rather than advertised, exactly as in the authenticated menu.",
+    "parameters": [
+     {
+      "name": "menu_key",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "example": "footer"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success envelope. Identical shape to `cms.get_menu`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MenuResponse"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "`menu_not_found` (404) -- not public, disabled OR unknown. `validation_failed` (422) -- no key given.",
       "content": {
        "application/json": {
         "schema": {

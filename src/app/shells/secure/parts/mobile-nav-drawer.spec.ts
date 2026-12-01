@@ -9,6 +9,8 @@ import { clearMockRequestLog, mockRequestLog } from '../../../../mock-api/core/m
 import { MockServerSession } from '../../../../mock-api/core/mock-server-session';
 import { mockApiInterceptor } from '../../../../mock-api/mock-api.interceptor';
 import { routes } from '../../../app.routes';
+import { MAIN_MENU_KEY } from '../../../domains/content/state/menu.store';
+import { answerStoreConfig } from '../../../domains/content/store-config.testing';
 import { yobCsrfInterceptor } from '../../../foundation/network/csrf.interceptor';
 import { YOB_API_CONFIG, type YobApiConfig } from '../../../foundation/network/yob-api.config';
 import { SessionStore } from '../../../foundation/session/session.store';
@@ -102,7 +104,13 @@ describe('mobile navigation drawer', () => {
     expect(view.byLabel('drawer-link', 'Catalog')?.getAttribute('href')).toBe('/catalog');
     expect(view.byLabel('drawer-group', 'Tools')).toBeDefined();
 
-    const menuCalls = mockRequestLog().filter((record) => record.rpcMethod === GET_MENU);
+    // Filtered to the header's own key. Since Phase 35B the footer asks for a second,
+    // independent menu, so counting every `get_menu` would count that one too - and the
+    // claim worth defending is that the *header* reads one store, not that the page as a
+    // whole makes one menu request.
+    const menuCalls = mockRequestLog().filter(
+      (record) => record.rpcMethod === GET_MENU && record.params['menu_key'] === MAIN_MENU_KEY,
+    );
     expect(menuCalls).toHaveLength(1);
   });
 
@@ -203,6 +211,10 @@ describe('when no menu is available', () => {
   it('offers no hamburger rather than an empty panel', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/home');
+    // The brand's config is a `resource`, and a resource registers a pending task - so it
+    // has to be answered before the app can be stable. Answered as an entirely
+    // unconfigured store, which is the case this suite is about.
+    answerStoreConfig(http);
     for (let i = 0; i < 4; i++) {
       await harness.fixture.whenStable();
       harness.fixture.detectChanges();
@@ -217,6 +229,8 @@ describe('when no menu is available', () => {
     for (const request of http.match((r) => r.url.includes('get_route_content'))) {
       request.flush({ message: { data: { route_key: 'home', slots: [] } } });
     }
+    // Anything the shell asked for after the first paint.
+    answerStoreConfig(http);
     for (let i = 0; i < 6; i++) {
       await harness.fixture.whenStable();
       harness.fixture.detectChanges();
@@ -230,6 +244,9 @@ describe('when no menu is available', () => {
 
     // ...and everything the application owns still works.
     expect(root.querySelector('[data-testid="brand-link"]')).not.toBeNull();
+    // An unconfigured store keeps the application's own wordmark rather than an empty
+    // brand or a broken image.
+    expect(root.querySelector('[data-testid="store-logo-wordmark"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="cart-action"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="user-menu-trigger"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="product-search-input"]')).not.toBeNull();

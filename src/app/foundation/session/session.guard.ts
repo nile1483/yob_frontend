@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { Router, type CanActivateFn, type UrlTree } from '@angular/router';
+import { Router, type CanActivateFn, type CanMatchFn, type UrlTree } from '@angular/router';
 
 import {
   LOGIN_PATH,
@@ -54,3 +54,30 @@ export const secureRouteGuard: CanActivateFn = (_route, state): boolean | UrlTre
   // to lose where the user was going. Retrying can send them straight on.
   return router.createUrlTree([SESSION_UNAVAILABLE_PATH], { queryParams });
 };
+
+/**
+ * Claims a route **only for a visitor without a session** (Phase 35B).
+ *
+ * `canMatch`, not `canActivate`, and that distinction is the whole mechanism. A
+ * `canActivate` that refused would cancel the navigation; a `canMatch` that refuses makes
+ * the router *skip the route and keep looking*, so one URL can be served by two different
+ * branches depending on who is asking.
+ *
+ * That is what lets `/pages/:slug` keep one namespace while meaning two things. A guest
+ * matches here and gets the public shell and `cms.get_public_page`; a signed-in buyer
+ * does not match, falls through to the secure branch, and gets the authenticated shell
+ * and `cms.get_page` with their Product Grids priced - exactly the route that existed
+ * before this phase, untouched.
+ *
+ * ## An unresolved session deliberately counts as a guest
+ *
+ * `isAuthenticated()` is false for `guest` and also for a session that could not be
+ * resolved at all - a backend outage, a timeout. Both match here, which is right: the
+ * public page endpoint needs no session, so a visitor whose session is broken can still
+ * read a privacy policy. Sending them to `/session-unavailable` for a page that does not
+ * need them signed in would be an outage this route does not have.
+ *
+ * It reads `SessionStore` and issues no request: the app initializer has already resolved
+ * the session before the first navigation.
+ */
+export const guestRouteMatch: CanMatchFn = (): boolean => !inject(SessionStore).isAuthenticated();

@@ -4,6 +4,7 @@ import type {
   TargetProgressBlockDto,
 } from '../../app/domains/content/contracts/page.types';
 import type { RouteContentDto } from '../../app/domains/content/contracts/route-content.types';
+import type { StoreConfigDto } from '../../app/domains/content/contracts/store-config.types';
 import {
   IMAGE_HUGE,
   IMAGE_LANDSCAPE,
@@ -565,12 +566,73 @@ const MIXED_WIDTH_PAGE: StorefrontPageDto = {
   ],
 };
 
+/**
+ * A legal page, as the merchant authored it: a Rich Text block **and** a Product Grid.
+ *
+ * The grid is the point. `cms.get_page` returns both to a signed-in buyer, and
+ * `cms.get_public_page` drops customer-scoped block types before projecting - so the same
+ * slug answers with two blocks for a buyer and one for a visitor, and a client that
+ * re-implemented that filter, or that lost the grid for the buyer, is visible either way.
+ */
+const PRIVACY_PAGE: StorefrontPageDto = {
+  slug: 'privacy-policy',
+  title: 'Privacy Policy',
+  meta_title: 'Privacy Policy | Example Store',
+  meta_description: 'How we handle your data.',
+  blocks: [
+    {
+      type: 'rich_text',
+      block_name: 'Privacy copy',
+      section_style: 'default',
+      content_width: 'contained',
+      title: 'How we handle your data',
+      html: '<p>We keep what we need to fulfil your orders and nothing else.</p>',
+      text_alignment: 'left',
+    },
+    {
+      // Customer-scoped: present for a signed-in buyer, absent for a guest.
+      type: 'product_grid',
+      block_name: 'Recommended while you read',
+      section_style: 'muted',
+      content_width: 'contained',
+      card_type: 'square',
+      item_limit: 4,
+      category: 'fasteners',
+      items: MOCK_ITEMS_BY_CATEGORY['fasteners'] ?? [],
+    },
+  ],
+};
+
+/** A second legal page, to prove nothing about the first one is special-cased. */
+const TERMS_PAGE: StorefrontPageDto = {
+  slug: 'terms-and-conditions',
+  title: 'Terms & Conditions',
+  meta_title: null,
+  meta_description: 'The terms you agree to when ordering.',
+  blocks: [
+    {
+      type: 'rich_text',
+      block_name: 'Terms copy',
+      section_style: 'default',
+      content_width: 'contained',
+      title: 'Terms of trade',
+      html: '<p>Payment is due on the terms agreed for your account.</p>',
+      text_alignment: 'left',
+    },
+  ],
+};
+
 export const MOCK_PAGES_BY_SLUG: Readonly<Record<string, StorefrontPageDto>> = {
   'about-us': ABOUT_PAGE,
   support: SUPPORT_PAGE,
   future: FUTURE_PAGE,
   'dark-band': DARK_BAND_PAGE,
   'mixed-width': MIXED_WIDTH_PAGE,
+  // Phase 35B. Ordinary merchant pages that happen to be the legal ones - published
+  // through the same record, reached through the same route, and served to a guest by
+  // `get_public_page` and to a buyer by `get_page`.
+  'privacy-policy': PRIVACY_PAGE,
+  'terms-and-conditions': TERMS_PAGE,
 };
 
 
@@ -947,3 +1009,163 @@ export const MOCK_MENU: MenuDto = {
     },
   ],
 };
+
+
+/* ------------------------------------- store config, footer, public pages (35B) */
+
+/**
+ * The store's settings, shaped from the OpenAPI 3.16.0 `get_config` example and the
+ * backend's own projector.
+ *
+ * **Configured**, because an unconfigured store is the easy case and is reachable through
+ * the `store-unbranded` scenario. Every field the 3.16.0 response carries is present,
+ * including the two that are dead configuration, so a client that started reading
+ * `default_privacy_page` would find a `null` here exactly as it would in production.
+ *
+ * `store_logo` is a site-relative public path, which is the only shape the backend emits.
+ * It points at a real file in `public/mock-media` so a browser test can see the picture
+ * load rather than only assert an attribute.
+ */
+export const MOCK_STORE_CONFIG: StoreConfigDto = {
+  company: 'Example Trading Co',
+  store_name: 'Example Store',
+  store_domain: 'storefront.example',
+  store_logo: '/mock-media/store-logo.svg',
+  default_warehouse: null,
+  default_currency: 'INR',
+  default_price_list: 'Standard Selling',
+  // Dead configuration, published and null. Nothing consumes these.
+  default_terms_page: null,
+  default_privacy_page: null,
+  // The `{year}` token arrives literal. Resolving it is the storefront's job, and a
+  // fixture that pre-substituted the year would hide a client that never resolved it.
+  footer_copyright: '© {year} Example Trading Co. All rights reserved.',
+  footer_menu: 'footer',
+  allow_guest_purchase: 0,
+  allowed_payment_modes: [],
+};
+
+/** A logo path that does not resolve, for the browser `(error)` fallback. */
+export const MOCK_BROKEN_LOGO = '/mock-media/no-such-logo.svg';
+
+export const MOCK_FOOTER_MENU_KEY = 'footer';
+
+/**
+ * The footer menu: a second, independent tree under its own key.
+ *
+ * Independent in every sense the contract allows - a different key, a different request,
+ * different items and a different order from {@link MOCK_MENU} - so a test can prove the
+ * header and the footer cannot be each other.
+ *
+ * | Node | Proves |
+ * | --- | --- |
+ * | Privacy Policy | `storefront_page` with a **null `href`**: the route is client-built |
+ * | Terms & Conditions | the same mechanism for a second legal page, nothing hardcoded |
+ * | About Us | an ordinary information page through the identical mechanism |
+ * | Contact Us | `external_url`, external, new tab - a footer link that leaves |
+ * | Legal (group) | a top-level **group with a child**: skipped, child never rendered |
+ *
+ * The order is the merchant's, and it is deliberately not alphabetical.
+ */
+export const MOCK_FOOTER_MENU: MenuDto = {
+  key: MOCK_FOOTER_MENU_KEY,
+  label: 'Footer Menu',
+  items: [
+    {
+      label: 'Privacy Policy',
+      type: 'storefront_page',
+      destination: {
+        type: 'storefront_page',
+        target: 'privacy-policy',
+        // Always null for this type. `/pages/privacy-policy` is built by the client.
+        href: null,
+        external: false,
+        open_in_new_tab: false,
+      },
+      children: [],
+    },
+    {
+      label: 'Terms & Conditions',
+      type: 'storefront_page',
+      destination: {
+        type: 'storefront_page',
+        target: 'terms-and-conditions',
+        href: null,
+        external: false,
+        open_in_new_tab: false,
+      },
+      children: [],
+    },
+    {
+      label: 'About Us',
+      type: 'storefront_page',
+      destination: {
+        type: 'storefront_page',
+        target: 'about-us',
+        href: null,
+        external: false,
+        open_in_new_tab: false,
+      },
+      children: [],
+    },
+    {
+      label: 'Contact Us',
+      type: 'external_url',
+      destination: {
+        type: 'external_url',
+        target: null,
+        href: 'https://support.example.invalid/contact',
+        external: true,
+        open_in_new_tab: true,
+      },
+      children: [],
+    },
+    {
+      // A group in a footer menu. The backend publishes it like any other node; the
+      // footer renders neither it nor its child, because a footer has no dropdown to
+      // open and a label that goes nowhere is a promise it cannot keep.
+      label: 'Legal',
+      type: 'group',
+      destination: null,
+      children: [
+        {
+          label: 'Cookie Policy',
+          type: 'storefront_page',
+          destination: {
+            type: 'storefront_page',
+            target: 'cookie-policy',
+            href: null,
+            external: false,
+            open_in_new_tab: false,
+          },
+          children: [],
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * The block types `cms.get_public_page` removes before projecting.
+ *
+ * Both describe one buyer: a Product Grid is priced under their selling context and a
+ * Target Progress card is their own target. The backend drops them by **type**, which is
+ * what this list is - not a judgement the mock makes about any particular block.
+ */
+export const PUBLIC_PAGE_OMITTED_BLOCK_TYPES: readonly string[] = [
+  'product_grid',
+  'target_progress',
+];
+
+/**
+ * The public projection of a page: the same record, minus customer-scoped blocks.
+ *
+ * Applied by the mock so that mock and real answer identically, exactly as the mock-API
+ * rules require. A page left with no blocks at all is still a page, not a 404.
+ */
+export function toPublicPage(page: StorefrontPageDto): StorefrontPageDto {
+  return {
+    ...page,
+    blocks: page.blocks.filter((block) => !PUBLIC_PAGE_OMITTED_BLOCK_TYPES.includes(block.type)),
+  };
+}

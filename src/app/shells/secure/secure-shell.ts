@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 import { SessionStore } from '../../foundation/session/session.store';
+import { StorefrontFooter } from '../../widgets/storefront-footer/storefront-footer';
 import { SHELL_CONTAINER } from '../shell.layout';
 import { SecureHeader } from './parts/secure-header';
 
@@ -19,7 +20,7 @@ import { SecureHeader } from './parts/secure-header';
  */
 @Component({
   selector: 'app-secure-shell',
-  imports: [RouterOutlet, SecureHeader],
+  imports: [RouterOutlet, SecureHeader, StorefrontFooter],
   template: `
     <div data-testid="secure-shell" class="flex min-h-dvh flex-col bg-white text-slate-900">
       <yob-secure-header />
@@ -28,11 +29,15 @@ import { SecureHeader } from './parts/secure-header';
         <router-outlet />
       </main>
 
-      <footer class="mt-auto border-t border-slate-200">
+      <footer class="mt-auto border-t border-slate-200" data-testid="shell-footer">
         <div [class]="footerClass">
           @if (session.profileName(); as profile) {
             <span>Ordering for {{ profile }}</span>
           }
+
+          <!-- The merchant's own footer, shared with the public shell. Renders no
+               element when the store has configured neither menu nor copyright. -->
+          <yob-storefront-footer />
         </div>
       </footer>
     </div>
@@ -56,5 +61,10 @@ export class SecureShell {
    * would be eight chances for one of them to disagree.
    */
   protected readonly mainClass = 'w-full flex-1 py-8 sm:py-10';
-  protected readonly footerClass = `${SHELL_CONTAINER} py-6 text-sm text-slate-600`;
+  /**
+   * A column since Phase 35B, so the merchant's footer can sit under the profile line.
+   * With nothing configured the merchant footer renders no element at all, so this looks
+   * exactly like the single line it replaced.
+   */
+  protected readonly footerClass = `${SHELL_CONTAINER} flex flex-col gap-y-3 py-6 text-sm text-slate-600`;
 }

@@ -101,7 +101,11 @@ test.describe('client-side routing', () => {
       (window as unknown as Record<string, unknown>)['__spaMarker'] = true;
     });
 
-    await page.getByRole('contentinfo').getByRole('link', { name: 'Terms' }).click();
+    // `exact`, because since Phase 35B the footer also carries the merchant's own
+    // navigation - and a store whose footer menu holds "Terms & Conditions" must not make
+    // this ambiguous. This is the application's own Terms link, which is what the test is
+    // about.
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }).click();
 
     await expect(page).toHaveURL(/\/terms$/);
     await expect(page.getByRole('heading', { name: 'Terms' })).toBeVisible();

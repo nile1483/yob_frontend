@@ -2,7 +2,7 @@ import type { Routes } from '@angular/router';
 
 import { environment } from '../environments/environment';
 import { DEFAULT_AUTHENTICATED_PATH } from './foundation/session/return-url';
-import { secureRouteGuard } from './foundation/session/session.guard';
+import { guestRouteMatch, secureRouteGuard } from './foundation/session/session.guard';
 import { PublicShell } from './shells/public/public-shell';
 import { SecureShell } from './shells/secure/secure-shell';
 
@@ -15,6 +15,7 @@ import { SecureShell } from './shells/secure/secure-shell';
  * PUBLIC   (PublicShell, no guard)
  *   /login                 access domain
  *   /payment/:token        payment domain - token-based, guest-accessible
+ *   /pages/:slug           content domain - ONLY while signed out (canMatch)
  *   /terms                 content domain
  *   /session-unavailable   content domain
  *
@@ -35,6 +36,19 @@ import { SecureShell } from './shells/secure/secure-shell';
  * 2. public comes before secure, so `/login` can never be swallowed by the guard
  * 3. not-found is last, because a `**` child inside an earlier shell would match every
  *    URL and the secure branch would never be reached
+ *
+ * ## One URL, two branches: `/pages/:slug`
+ *
+ * `pages` is the one path registered in **both** branches, and ordering plus `canMatch`
+ * is what makes that work rather than a conflict. The public entry comes first and claims
+ * the URL only while nobody is signed in; `canMatch` returning false makes the router
+ * *skip* it and keep looking, so a signed-in buyer falls through to the secure entry and
+ * gets the shell, the guard and the customer-priced page that existed before Phase 35B.
+ *
+ * It is deliberately **not** a root `/:slug`. A catch-all at the root would compete with
+ * every current and future storefront path - products, categories, account, orders,
+ * payment - and force a reserved-word list that the explicit `/pages/` namespace makes
+ * unnecessary.
  *
  * Domain areas are lazy-loaded and own their own routes file. Adding a business area
  * means adding one entry here; removing one in a copied client means deleting it.
@@ -63,6 +77,16 @@ export const routes: Routes = [
         path: 'payment',
         loadChildren: () =>
           import('./domains/payment/payment.routes').then((m) => m.PAYMENT_ROUTES),
+      },
+      {
+        // Merchant pages for a signed-out visitor: legal and information pages that must
+        // be readable by somebody who has never logged in. `canMatch` keeps this entry to
+        // exactly that case - a signed-in buyer skips it and reaches the secure entry
+        // below, which is unchanged. See `PUBLIC_PAGE_ROUTES`.
+        path: 'pages',
+        canMatch: [guestRouteMatch],
+        loadChildren: () =>
+          import('./domains/content/public-page.routes').then((m) => m.PUBLIC_PAGE_ROUTES),
       },
       {
         path: '',
@@ -120,7 +144,9 @@ export const routes: Routes = [
       {
         // Merchant-authored pages. Secure because `cms.get_page` needs the storefront
         // Customer: a page may hold a Product Grid, and a grid is priced for the buyer
-        // looking at it.
+        // looking at it. A signed-out visitor never reaches this entry - the public one
+        // in the branch above claims the URL first - so this remains the signed-in
+        // reading, exactly as before Phase 35B.
         path: 'pages',
         loadChildren: () =>
           import('./domains/content/page.routes').then((m) => m.STOREFRONT_PAGE_ROUTES),

@@ -8,8 +8,8 @@ the full package (markdown + OpenAPI + Postman + examples) is mirrored at
 
 | File | Version | Contents |
 |---|---|---|
-| `openapi.json` | **3.15.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block and the Phase 34 unified payment contract |
-| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0/3.15.0** by the backend, so it carries no `get_pending_payments` or `get_payment_link` request. Mirrored verbatim; raise it upstream rather than editing it here |
+| `openapi.json` | **3.17.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block, the Phase 34 unified payment contract, the Phase 35A branding/footer fields and public page endpoint, and the Phase 35B public config and menu endpoints |
+| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0 through 3.17.0** by the backend, so it carries none of the Phase 34 payment or Phase 35 public requests. Mirrored verbatim; raise it upstream rather than editing it here |
 | `live/` | 2.0.0 (**superseded**) | a 2026-08-13 response capture, kept for history only |
 
 The table above went stale between 3.4.0 and 3.8.0 while the JSON itself was
@@ -18,7 +18,91 @@ and `e2e/product-detail-contract.spec.ts` now fails if this row disagrees with
 it. Per-version detail for every release lives in
 [`docs/api-handoff/API-CHANGELOG.md`](../../docs/api-handoff/API-CHANGELOG.md),
 which is the backend's own changelog and is not summarised again here; only the
-newest release is described below.
+most recent releases are described below.
+
+## What changed in 3.17.0 (Phase 35B)
+
+**Additive, and it closes the one gap Phase 35A left open.** Two new guest
+endpoints. Neither `cms.get_config` nor `cms.get_menu` was weakened: both keep their
+storefront application gate and their full responses, and the public endpoints are
+separate, strictly smaller projections beside them.
+
+3.16.0 made a published page readable by an anonymous visitor, but the **shell** around
+it was not: branding and the footer menu were behind the application gate, so a
+signed-out `/pages/privacy-policy` rendered with no logo, no copyright and no footer
+navigation. That is what these two close.
+
+**Which endpoint, for which shell** - switch on whether a storefront session exists,
+never on which route is being rendered:
+
+| | authenticated shell | anonymous shell |
+|---|---|---|
+| branding | `cms.get_config` | `cms.get_public_config` |
+| menus | `cms.get_menu` (any enabled menu) | `cms.get_public_menu` (designated menus only) |
+| page content | `cms.get_page` | `cms.get_public_page` |
+
+`cms.get_public_config` publishes **exactly four keys** - `store_name`, `store_logo`,
+`footer_copyright`, `footer_menu` - always present, each `null` when unconfigured, and
+each identical in meaning to its `get_config` counterpart. It carries none of the other
+config: no company, warehouse, currency, price list, payment configuration or domain.
+It is built field by field on the backend, so a field added to the DocType later cannot
+appear here by accident. `store_logo` is additionally re-checked at publication and
+answers `null` for anything that cannot be *positively* established as a public
+attachment of the site - so the storefront needs no file-security logic of its own, only
+its existing "no logo configured" fallback.
+
+`cms.get_public_menu` takes a `menu_key` and returns the identical `MenuResponse` the
+authenticated menu returns, so **one renderer serves both shells**. It narrows *which*
+menus it will answer for rather than opening `get_menu`: only a menu the merchant has
+designated public, which today means the one selected as the footer menu and returned
+by `get_public_config`. The client proposes a key and the server authorises it. A key
+that is not public, a disabled menu and an unknown menu all answer the same
+`menu_not_found`, so nothing may branch on the difference and the endpoint cannot be
+used to enumerate a merchant's menus. **It is not a public `get_menu`**: the header's
+category navigation stays authenticated, and the storefront must not ask for it
+anonymously.
+
+## What changed in 3.16.0 (Phase 35A)
+
+**Additive, and the storefront consumes it as of Phase 35B.** No field was removed or
+renamed, and every new setting is `null` on a site where the merchant has configured
+nothing - so an unconfigured store behaves exactly as it did at 3.15.0.
+
+`cms.get_config` gains **two optional fields**:
+
+* `footer_copyright` - the merchant's footer line, **returned exactly as typed**. A
+  `{year}` token is left literal and is the storefront's to resolve; the server never
+  formats a date into it. Plain text, never markup.
+* `footer_menu` - the **`menu_key`** of a second, independent `YOB Storefront Menu`.
+  It is passed straight to the existing `cms.get_menu`; there is deliberately no
+  footer-specific menu endpoint, and the footer tree is the identical shape the header
+  already renders. A disabled or deleted menu answers `menu_not_found` there, which the
+  storefront renders as no footer menu.
+
+`store_logo` is **not new** - it has always been in this response as a site-relative
+path such as `/files/logo.png`. The gap it closed was a frontend one: the header
+rendered its own wordmark and never read the field.
+
+**`cms.get_public_page` is new, and is the only page endpoint a guest may call.**
+
+```
+GET /api/method/yob_storefront.api.cms.get_public_page?slug=privacy-policy
+```
+
+Same `PageResponse` shape as `cms.get_page`, and narrower in every direction: no
+session, no application access, no Customer; published pages only, with an unpublished
+page and an unknown slug answering one indistinguishable `page_not_found`; and
+**`product_grid` and `target_progress` blocks omitted**, because both describe one
+buyer. A page holding one still serves its other blocks, so the same page legitimately
+shows fewer blocks to a visitor than to a signed-in buyer.
+
+`cms.get_page` is untouched and still requires the storefront Customer. The storefront
+calls whichever one the visitor's session allows, at the one `/pages/:slug` route.
+
+**What this release is not.** `default_terms_page` and `default_privacy_page` are still
+present in `get_config` and still `null`. They are dead configuration - links to Frappe
+`Web Page` records that nothing resolves - and are **not** the mechanism for legal
+pages. Nothing here consumes them.
 
 ## What changed in 3.15.0 (Phase 34)
 

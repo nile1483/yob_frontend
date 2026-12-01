@@ -3,6 +3,87 @@
 Use this file to keep assumptions visible without turning normal development into heavy documentation.
 Update it only for durable project-level facts or important unresolved contract issues.
 
+## CONFIRMED - The signed-out storefront wears the merchant's own shell (Phase 35B, API 3.17.0)
+
+**This replaces an OPEN item recorded earlier in this phase**, which said anonymous
+merchant branding was impossible. It was, at 3.16.0: `cms.get_config` and `cms.get_menu`
+both require storefront application access, so a signed-out `/pages/privacy-policy` and
+the sign-in screen rendered with no logo, no footer copyright and no footer navigation.
+The backend closed it at 3.17.0 by adding public siblings rather than weakening either
+gate, and the storefront now consumes them.
+
+```text
+                authenticated shell        anonymous shell
+branding        cms.get_config             cms.get_public_config
+menus           cms.get_menu               cms.get_public_menu
+page content    cms.get_page               cms.get_public_page
+```
+
+Durable facts:
+
+- **the column is chosen by the session, never by the route.** A public page viewed by a
+  signed-in buyer uses the authenticated column, so they keep the shell they already
+  have. `StoreConfigStore.audience` is the single place that decides, and the footer reads
+  it rather than re-deriving it - which is what stops the menu endpoint disagreeing with
+  the config endpoint its key came from;
+- **`cms.get_public_config` publishes exactly four keys** - `store_name`, `store_logo`,
+  `footer_copyright`, `footer_menu`. It carries no company, warehouse, currency, price
+  list, payment configuration or domain, and it is built field by field on the backend so
+  a field added to `YOB Store Settings` later cannot appear in it. Angular types it as a
+  closed alias for the same reason. **Nothing may start reading a wider field from the
+  public shell**;
+- **`cms.get_public_menu` is not a public `cms.get_menu`.** It authorises only menus the
+  merchant designated public - today the one selected as the footer menu - so the client
+  proposes a key and the server decides. The header's category navigation stays
+  authenticated, and the storefront never asks for `main` anonymously. Not public,
+  disabled and unknown are one `menu_not_found`, so nothing branches on the difference;
+- **the logo needs no client-side file check.** The public endpoint re-validates the
+  attachment at publication and answers `null` for anything it cannot positively
+  establish as a public file of the site. An unsafe or unverifiable logo therefore arrives
+  as an ordinary absence and renders as the bundled wordmark. A second check in Angular
+  could only disagree with the first;
+- **one config store, not two.** The same store, the same logo component and the same
+  footer serve both shells, because the four fields the chrome reads are the same four
+  whichever endpoint answered (`StoreBrandingDto`).
+
+### A consequence for tests
+
+`StoreConfigStore` is a `rxResource`, and a resource registers an Angular **pending
+task**. So a spec that renders a shell and then awaits `fixture.whenStable()` will hang
+until the config request is answered - where the previous imperative `load()` did not
+block stability. Specs driven by `HttpTestingController` must drain it first;
+`answerStoreConfig()` in `domains/content/store-config.testing.ts` answers either
+endpoint. Specs running against the mock interceptor are unaffected.
+
+## CONFIRMED - `/pages/:slug` serves two readings of one URL (Phase 35B, API 3.16.0)
+
+The route namespace is unchanged from Phase 25C, and it is now registered in **both**
+branches, resolved by a `canMatch` guard rather than by a second URL:
+
+| visitor | branch | endpoint | customer-scoped blocks |
+| --- | --- | --- | --- |
+| no session | public shell | `cms.get_public_page` | dropped by the backend |
+| signed in | secure shell | `cms.get_page` | present, priced for them |
+
+A `canMatch` that refuses makes the router *skip* the route and keep looking, which is
+what lets one URL mean two things without a redirect or a reserved-word list. An
+**unresolved** session - a backend outage - counts as no session on purpose: the public
+page endpoint needs nobody signed in, so a visitor whose session is broken can still read
+a privacy policy.
+
+Durable decisions inside that:
+
+- **there is no root `/:slug` route**, and adding one is out of scope for Phase 35. It
+  would compete with products, categories, account, orders and payment;
+- the backend stores no SPA route. A `storefront_page` destination arrives with
+  `href: null` and `target` holding the slug alone, so `/pages/` is built on the client,
+  in `destinationRoute()`, and nowhere else;
+- **no legal slug is hardcoded.** Privacy Policy and Terms & Conditions are ordinary
+  merchant pages, so About Us or Shipping Policy need no code change;
+- `default_terms_page` / `default_privacy_page` in `get_config` remain **dead
+  configuration** - links to Frappe `Web Page` records that nothing resolves. They are
+  typed so a reader can see they are dead, and nothing consumes them.
+
 ## INVALIDATED - Checkout tokens are no longer revoked on settlement (Phase 34, API 3.15.0)
 
 Two durable facts recorded for Phase 12/13 are **no longer true**, and both shaped UI

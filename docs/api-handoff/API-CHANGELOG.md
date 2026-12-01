@@ -10,6 +10,99 @@ Where nothing changed, nothing is listed.
 
 ---
 
+## 0. A public storefront shell (OpenAPI 3.17.0)
+
+**Additive.** Two new guest endpoints. Nothing existing changed, and neither
+`cms.get_config` nor `cms.get_menu` was weakened.
+
+### The gap this closes
+
+3.16.0 made a published page readable by an anonymous visitor
+(`cms.get_public_page`), but the SHELL around it still was not: `cms.get_config`
+and `cms.get_menu` both require storefront application access, so a signed-out
+`/pages/privacy-policy` rendered with no merchant logo, no footer copyright and
+no footer menu.
+
+### `cms.get_public_config` -- branding for the signed-out shell
+
+```jsonc
+{"store_name":"Example Store",
+ "store_logo":"/files/logo.png",
+ "footer_copyright":"© {year} Example Trading Co. All rights reserved.",
+ "footer_menu":"footer"}
+```
+
+Exactly those four keys, each `null` when unconfigured. It is **not** a public
+`get_config`: the authenticated endpoint keeps its gate and keeps carrying the
+company, warehouse, currency, price list and payment configuration, none of
+which is published here.
+
+**FRONTEND ACTION.** Use it for the signed-out shell and the sign-in screen.
+Keep using `cms.get_config` once the buyer is authenticated -- it still carries
+everything the transactional storefront needs.
+
+### `cms.get_public_menu` -- the designated public menu
+
+```
+GET /api/method/yob_storefront.api.cms.get_public_menu?menu_key=footer
+```
+
+**OLD** -- `cms.get_menu` is the only menu endpoint and is application-gated, so
+an anonymous shell could render no navigation at all.
+**CURRENT** -- a guest sibling with the identical response shape and publishing
+rules, narrowed to the menus the merchant has explicitly designated public
+(today: the one selected as the footer menu). `cms.get_menu` is untouched and
+still answers for any enabled menu to an authenticated caller.
+**FRONTEND ACTION.** Pass the `footer_menu` key from `get_public_config`
+straight to it. One renderer serves both shells, because the DTO is the same.
+
+A key that is not public, a disabled menu and a menu that does not exist all
+answer the same `menu_not_found`, so do not branch on the difference.
+
+---
+
+## 0. Branding, footer and public pages (OpenAPI 3.16.0)
+
+**Additive.** Nothing existing changed.
+
+### `cms.get_config` gains two optional fields
+
+```jsonc
+{"footer_copyright":"© {year} Shayona Technology. All rights reserved.",
+ "footer_menu":"footer"}
+```
+
+Both are `null` on an unconfigured site.
+
+**FRONTEND ACTION.** Render the copyright when present and resolve `{year}`
+yourself -- the server returns the string exactly as typed and never formats a
+date into it. Treat `footer_menu` as a **`menu_key`**: pass it to the existing
+`cms.get_menu`. There is no footer-specific menu endpoint, and the footer tree
+is the same shape as the header's.
+
+`store_logo` is NOT new -- it has always been in this response, as a
+site-relative path. If the header still renders a bundled asset, that is a
+frontend gap, not a contract change.
+
+### `cms.get_public_page` is new, and is guest-accessible
+
+```
+GET /api/method/yob_storefront.api.cms.get_public_page?slug=privacy-policy
+```
+
+**OLD** -- the only page endpoint was `cms.get_page`, which requires storefront
+application access *and* a Customer profile, so an anonymous visitor could not
+read a privacy policy at all.
+**CURRENT** -- a narrower, unauthenticated sibling returning the identical page
+shape, with `product_grid` and `target_progress` blocks omitted because both
+describe one buyer.
+**FRONTEND ACTION.** Use it on routes a signed-out visitor may hit. Keep
+`cms.get_page` where customer-specific blocks are wanted. Do not hardcode the
+legal slugs: they are ordinary merchant-managed pages. See
+`PHASE-35A-ANGULAR-HANDOFF.md` for the route-shape decision.
+
+---
+
 ## 0. A `target_progress` content block (OpenAPI 3.13.0)
 
 **Additive.** A sixth `ContentBlock` type. Nothing existing changed: the five

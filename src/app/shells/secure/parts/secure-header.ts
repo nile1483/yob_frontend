@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ProductSearch } from '../../../widgets/product-search/product-search';
+import { StoreLogo } from '../../../widgets/store-logo/store-logo';
 import { SHELL_CONTAINER } from '../../shell.layout';
 import { CartAction } from './cart-action';
 import { MobileNavDrawer } from './mobile-nav-drawer';
@@ -59,7 +60,7 @@ import { UserMenu } from './user-menu';
  */
 @Component({
   selector: 'yob-secure-header',
-  imports: [CartAction, MobileNavDrawer, ProductSearch, RouterLink, SecureNav, UserMenu],
+  imports: [CartAction, MobileNavDrawer, ProductSearch, RouterLink, SecureNav, StoreLogo, UserMenu],
   template: `
     <header
       class="yob-layer-header relative border-b border-slate-200 bg-white sm:sticky sm:top-0"
@@ -74,13 +75,15 @@ import { UserMenu } from './user-menu';
           </div>
 
           <!-- The brand goes home, and home is application-owned - so it works in a
-               store with no menu and no content configured at all. -->
+               store with no menu and no content configured at all. The mark itself is
+               the merchant's logo where one is configured, and this application's
+               wordmark where it is not. -->
           <a
             routerLink="/home"
             class="shrink-0 text-lg font-semibold tracking-tight"
             data-testid="brand-link"
-            >Your Order Book</a
-          >
+            ><yob-store-logo
+          /></a>
 
           <!-- Desktop: the merchant's own navigation, immediately after the brand. -->
           <div class="hidden lg:block" data-testid="desktop-nav">

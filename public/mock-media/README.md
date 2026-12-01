@@ -12,3 +12,10 @@ guarantee `fileReplacements` gives the mock API code.
 Replacing them with real photography would defeat the point - a flat rectangle labelled
 with its ratio makes a cropping or stretching bug obvious at a glance, where a photograph
 would hide it.
+
+`store-logo.svg` is the one exception to "a labelled rectangle": it stands in for a
+merchant's configured **Store Logo**, so it is wide and short (4:1) like a real wordmark.
+That shape is the test - a header that boxed it to a ratio of its own, or stretched it to
+fill one, would be visibly wrong rather than subtly so. Its path is what the mock
+`get_config` returns in `store_logo`, and `/mock-media/no-such-logo.svg` is deliberately
+absent so a browser test can exercise the broken-image fallback.

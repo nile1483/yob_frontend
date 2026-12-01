@@ -36,6 +36,28 @@ import { ContentBlocks } from '../parts/content-blocks';
  *
  * What remains this page's own: the URL, the heading, the SEO tags and the not-found
  * state. Those are what makes it a *page* rather than a position inside one.
+ *
+ * ## One page, two endpoints (Phase 35B)
+ *
+ * `/pages/:slug` is registered twice - once in the public branch for a visitor with no
+ * session, once in the secure branch as before - and `canMatch` decides which. Both land
+ * here, and {@link access} says which endpoint to call:
+ *
+ * | access | endpoint | shell | customer-scoped blocks |
+ * | --- | --- | --- | --- |
+ * | `customer` (default) | `cms.get_page` | secure | yes |
+ * | `public` | `cms.get_public_page` | public | **dropped by the backend** |
+ *
+ * It is one component rather than two because everything below the request is identical:
+ * the same block renderer, the same heading, the same SEO tags, the same not-found and
+ * error states. A second page component would have been a second place for all of that
+ * to drift.
+ *
+ * A public page legitimately shows **fewer blocks**: the backend removes `product_grid`
+ * and `target_progress` before projecting, because each describes one buyer. Nothing here
+ * re-applies that filter - the endpoint is the security boundary, not the renderer - and
+ * nothing here hardcodes a slug. Privacy Policy and Terms & Conditions are ordinary
+ * merchant pages reached by this one mechanism.
  */
 @Component({
   selector: 'app-storefront-page',
@@ -90,13 +112,25 @@ export class StorefrontPage {
   /** Bound from the `:slug` route parameter. */
   readonly slug = input.required<string>();
 
+  /**
+   * Which page endpoint to read, bound from the route's own `data`.
+   *
+   * Defaults to `customer`, so the pre-existing secure route needs no entry at all and
+   * cannot be turned public by forgetting one. Route data, not a query parameter: a URL
+   * must never be able to choose which authorization a page is read under.
+   */
+  readonly access = input<StorefrontPageAccess>('customer');
+
   private readonly api = inject(CmsApi);
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
 
   protected readonly page = rxResource({
-    params: () => ({ slug: this.slug() }),
-    stream: ({ params }) => this.api.getPage(params.slug),
+    params: () => ({ slug: this.slug(), access: this.access() }),
+    stream: ({ params }) =>
+      params.access === 'public'
+        ? this.api.getPublicPage(params.slug)
+        : this.api.getPage(params.slug),
   });
 
   /**
@@ -146,6 +180,14 @@ export class StorefrontPage {
     inject(DestroyRef).onDestroy(() => this.meta.removeTag("name='description'"));
   }
 }
+
+/**
+ * Which authorization a page is read under.
+ *
+ * `customer` is the signed-in buyer's page, priced for them. `public` is the guest
+ * projection, which the backend narrows itself.
+ */
+export type StorefrontPageAccess = 'customer' | 'public';
 
 /** Re-exported for the tests that assert what a page skips. */
 export type { AnyContentBlockDto };
