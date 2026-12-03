@@ -15,7 +15,6 @@ import { expectNoHorizontalOverflow, expectShellUsable } from './support/layout'
 /** Every route the structural application currently serves. */
 const ROUTES = [
   { path: '/login', heading: /Sign in/ },
-  { path: '/terms', heading: /Terms/ },
   { path: '/session-unavailable', heading: /could not reach your account/i },
   { path: '/no-such-page', heading: /Page not found/ },
 ] as const;
@@ -30,7 +29,7 @@ for (const route of ROUTES) {
 }
 
 test('the public shell stays usable at this viewport', async ({ page }) => {
-  await page.goto('/terms');
+  await page.goto('/session-unavailable');
 
   await expectShellUsable(page);
 
@@ -43,10 +42,11 @@ test('the public shell stays usable at this viewport', async ({ page }) => {
   const brand = page.getByRole('banner').getByTestId('public-brand-link');
   await expect(brand).toBeVisible();
   await expect(brand).toHaveAttribute('href', '/');
-  // `exact`, because the merchant's footer menu may also hold a "Terms & Conditions".
-  await expect(
-    page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }),
-  ).toBeVisible();
+  // Since Phase 36C the footer holds nothing of the application's own, so what is
+  // asserted here is the landmark and the merchant's footer inside it - by test id,
+  // because which links a store configures is not this test's business.
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+  await expect(page.getByRole('contentinfo').getByTestId('footer-menu')).toBeVisible();
 });
 
 test('the guest redirect target stays usable at this viewport', async ({ page }) => {

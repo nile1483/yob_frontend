@@ -73,26 +73,29 @@ describe('application routes', () => {
       expect(harness.routeNativeElement?.textContent).toContain('Sign in');
     });
 
-    it('serves /terms to a guest', async () => {
-      restore();
-      const harness = await RouterTestingHarness.create();
-      await harness.navigateByUrl('/terms');
-
-      expect(router.url).toBe('/terms');
-      expect(harness.routeNativeElement?.textContent).toContain('Terms');
-    });
-
     it('renders public content inside the public shell', async () => {
       restore();
       const harness = await RouterTestingHarness.create();
-      await harness.navigateByUrl('/terms');
+      await harness.navigateByUrl('/session-unavailable');
 
       const root = harness.fixture.nativeElement as HTMLElement;
       expect(root.querySelector('app-public-shell')).not.toBeNull();
       expect(root.querySelector('app-secure-shell')).toBeNull();
       // Shell structure wraps the routed content.
       expect(root.querySelector('header')).not.toBeNull();
-      expect(root.querySelector('main')?.textContent).toContain('Terms');
+      expect(root.querySelector('main')?.textContent).toContain('could not reach');
+    });
+
+    it('does not find the retired /terms placeholder', async () => {
+      restore();
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/terms');
+
+      // Phase 36C removed the hardcoded Terms page, and deliberately added no redirect:
+      // a merchant's terms live at `/pages/<their slug>` and the slug is theirs to pick,
+      // so asserting one here would be the same mistake the anchor was.
+      expect(router.url).toBe('/terms');
+      expect(harness.routeNativeElement?.textContent).toContain('Page not found');
     });
   });
 

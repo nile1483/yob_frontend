@@ -288,7 +288,7 @@ describe('Payment', () => {
          * server's committed state persists exactly as a real backend's would.
          */
         reload: async () => {
-          await harness.navigateByUrl('/terms');
+          await harness.navigateByUrl('/session-unavailable');
           await harness.navigateByUrl(`/payment/${token}`);
           await settle();
         },

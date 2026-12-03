@@ -3,6 +3,45 @@
 Use this file to keep assumptions visible without turning normal development into heavy documentation.
 Update it only for durable project-level facts or important unresolved contract issues.
 
+## CONFIRMED - One way to publish a legal page (Phase 36C, API 3.18.0)
+
+The storefront holds **no legal page of its own and hardcodes no legal slug.** A
+merchant's terms, privacy policy, shipping policy or anything else is a published
+`YOB Storefront Page`, reached at `/pages/:slug` through an entry in the configured
+footer menu - the same mechanism for every page, with no special case for any of them.
+
+Two things were retired to get there, and neither should come back:
+
+- **`default_terms_page` / `default_privacy_page`** are gone from `cms.get_config` and
+  from `YOB Store Settings`. They were `Link` fields pointing at Frappe's standard
+  `Web Page` DocType and **nothing resolved them** on either side, so the removal is
+  breaking only in the formal sense and no fallback was written. An administrator
+  filling them in was configuring something the storefront would never read;
+- **the hardcoded `/terms` route** - anchor in the public shell, entry in
+  `CONTENT_ROUTES`, and a `TermsPage` placeholder component - is gone. The placeholder
+  carried no merchant content, no application terms of service and no consent gate, and
+  a merchant could not edit it.
+
+Durable decisions inside that:
+
+- **`/terms` is Not Found, and that is the intended outcome.** Nothing real became
+  unreachable: the page it served was a placeholder;
+- **there is deliberately no redirect from `/terms` to `/pages/terms`.** The slug is the
+  merchant's to choose - `terms`, `terms-and-conditions`, or none at all - so asserting
+  one in application code would be the same hardcoded assumption as the anchor it
+  replaced, just moved. One hardcoded merchant assumption is not fixed by a different
+  one;
+- the public shell's footer now contains **only** `StorefrontFooter`. The secure shell
+  keeps its own "Ordering for" line, because that is application chrome; an unconfigured
+  store's public footer renders no element inside the landmark at all;
+- `e2e/branding-contract.spec.ts` holds both halves as greps - no source file names
+  either retired field, the contract type included, and neither the shells nor the route
+  files spell a terms route. A fixture could hide either one.
+
+Existing Frappe `Web Page` records were **not** deleted by the backend. A merchant with
+content there copies it into a `YOB Storefront Page`; nothing was migrated, because the
+two models are not equivalent.
+
 ## CONFIRMED - The signed-out storefront wears the merchant's own shell (Phase 35B, API 3.17.0)
 
 **This replaces an OPEN item recorded earlier in this phase**, which said anonymous
@@ -80,9 +119,9 @@ Durable decisions inside that:
   in `destinationRoute()`, and nowhere else;
 - **no legal slug is hardcoded.** Privacy Policy and Terms & Conditions are ordinary
   merchant pages, so About Us or Shipping Policy need no code change;
-- `default_terms_page` / `default_privacy_page` in `get_config` remain **dead
-  configuration** - links to Frappe `Web Page` records that nothing resolves. They are
-  typed so a reader can see they are dead, and nothing consumes them.
+- `default_terms_page` / `default_privacy_page` were **dead configuration** in
+  `get_config` - links to Frappe `Web Page` records that nothing resolved. API 3.18.0
+  removed both; see the Phase 36C entry above.
 
 ## INVALIDATED - Checkout tokens are no longer revoked on settlement (Phase 34, API 3.15.0)
 

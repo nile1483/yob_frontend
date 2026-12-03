@@ -289,7 +289,9 @@ test.describe('when route content fails', () => {
 });
 
 test.describe('excluded flows', () => {
-  for (const url of ['/checkout', '/terms']) {
+  // `/terms` was here until Phase 36C removed that placeholder route. `/checkout` is the
+  // flow that matters: the backend refuses the key and the frontend never asks.
+  for (const url of ['/checkout']) {
     test(`carries no placement on ${url}`, async ({ page }) => {
       await signInAsMockBuyer(page, { goTo: url, expectUrl: false });
 

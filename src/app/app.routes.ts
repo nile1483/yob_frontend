@@ -16,7 +16,6 @@ import { SecureShell } from './shells/secure/secure-shell';
  *   /login                 access domain
  *   /payment/:token        payment domain - token-based, guest-accessible
  *   /pages/:slug           content domain - ONLY while signed out (canMatch)
- *   /terms                 content domain
  *   /session-unavailable   content domain
  *
  * SECURE   (SecureShell, secureRouteGuard)

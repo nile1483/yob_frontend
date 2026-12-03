@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 
 /**
  * The Phase 35A branding, footer and public-page contract, as the storefront consumes it
- * (API 3.17.0).
+ * (mirrors at API 3.18.0).
  *
  * A pure read of the mirrors and of Angular's own source from disk; nothing here mounts a
  * page. What it defends is the handful of claims that would otherwise fail silently, each
@@ -103,8 +103,8 @@ function exampleData(method: string): Record<string, unknown> {
 }
 
 test.describe('branding and public page contract (Phase 35A)', () => {
-  test('the mirrors are 3.17.0 and identical', () => {
-    expect(REFERENCE.info.version).toBe('3.17.0');
+  test('the mirrors are 3.18.0 and identical', () => {
+    expect(REFERENCE.info.version).toBe('3.18.0');
     expect(HANDOFF.info.version).toBe(REFERENCE.info.version);
     expect(JSON.stringify(HANDOFF)).toBe(JSON.stringify(REFERENCE));
   });
@@ -434,15 +434,38 @@ test.describe('branding and public page contract (Phase 35A)', () => {
     expect(routes).toContain('guestRouteMatch');
   });
 
-  test('the dead legal-page configuration is not consumed', () => {
-    // `default_terms_page` and `default_privacy_page` are links to Frappe `Web Page`
-    // records that nothing resolves. They are typed so a reader can see they are dead;
-    // nothing may start reading them.
-    for (const file of BRANDING_SOURCES.filter((file) => !file.endsWith('store-config.types.ts'))) {
+  test('the retired legal-page configuration is gone from the contract', () => {
+    // API 3.18.0 (Phase 36C) removed `default_terms_page` and `default_privacy_page` from
+    // `YOB Store Settings` and from this response. They were links to Frappe `Web Page`
+    // records that nothing resolved - a second, non-working mechanism beside the
+    // Storefront Page a footer menu entry actually points at.
+    const config = Object.keys(exampleData('yob_storefront.api.cms.get_config'));
+    expect(config).not.toContain('default_terms_page');
+    expect(config).not.toContain('default_privacy_page');
+
+    // And nothing names either one any more - the contract type included, which is why
+    // this no longer exempts it. A reintroduced field would read a key the wire has not
+    // carried since 3.18.0.
+    for (const file of BRANDING_SOURCES) {
       const code = executable(file);
-      expect(code, `${file} ignores default_terms_page`).not.toContain('default_terms_page');
-      expect(code, `${file} ignores default_privacy_page`).not.toContain('default_privacy_page');
+      expect(code, `${file} does not name default_terms_page`).not.toContain('default_terms_page');
+      expect(code, `${file} does not name default_privacy_page`).not.toContain(
+        'default_privacy_page',
+      );
     }
+  });
+
+  test('no legal page is served from application code', () => {
+    // Phase 36C retired the hardcoded `/terms` placeholder. A merchant's terms page is an
+    // ordinary Storefront Page reached through the footer menu, like About Us or Shipping
+    // Policy, and a route or a redirect asserting the slug would be the same hardcoded
+    // assumption in a different place.
+    expect(executable('src/app/domains/content/content.routes.ts')).not.toContain('terms');
+    expect(executable('src/app/app.routes.ts')).not.toContain('terms');
+
+    const shell = executable('src/app/shells/public/public-shell.ts');
+    expect(shell).not.toContain('terms');
+    expect(shell).not.toContain('Terms');
   });
 
   test('the copyright is rendered as text, never as markup', () => {

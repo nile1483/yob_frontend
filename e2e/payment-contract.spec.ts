@@ -4,13 +4,13 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 /**
- * The Phase 34 payment contract, as the storefront consumes it (mirrors at API 3.17.0).
+ * The Phase 34 payment contract, as the storefront consumes it (mirrors at API 3.18.0).
  *
  * A pure read of the mirrors and of Angular's own source from disk; nothing here mounts
  * a page. What it defends is the handful of claims the feature rests on, each of which
  * would otherwise fail silently:
  *
- * 1. the mirrors are at **3.17.0** and byte-identical to one another;
+ * 1. the mirrors are at **3.18.0** and byte-identical to one another;
  * 2. `money`, `state` and the canonical reference pair are published as the handoff
  *    describes them;
  * 3. **`sales_order` is not used as a source discriminator anywhere in Angular.** It is
@@ -92,8 +92,8 @@ function operation(method: string, verb: 'get' | 'post'): Operation {
 }
 
 test.describe('payment contract (Phase 34)', () => {
-  test('the mirrors are 3.17.0 and identical', () => {
-    expect(REFERENCE.info.version).toBe('3.17.0');
+  test('the mirrors are 3.18.0 and identical', () => {
+    expect(REFERENCE.info.version).toBe('3.18.0');
     expect(HANDOFF.info.version).toBe(REFERENCE.info.version);
     expect(JSON.stringify(HANDOFF)).toBe(JSON.stringify(REFERENCE));
   });

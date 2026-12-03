@@ -325,8 +325,9 @@ test.describe('a visitor with no session', () => {
     await expect(page.getByTestId('footer-menu')).toBeVisible();
     await expect(page.getByTestId('footer-copyright')).toContainText(CURRENT_YEAR);
 
-    // And the public shell's own footer line is still there beside it.
-    await expect(page.getByTestId('shell-footer')).toContainText('Terms');
+    // And it is the whole of the footer: since Phase 36C the public shell contributes no
+    // line of its own, so what a visitor reads there is what the merchant configured.
+    await expect(page.getByTestId('shell-footer')).toBeVisible();
     await expectShellUsable(page);
     await expectNoHorizontalOverflow(page);
   });
@@ -433,6 +434,11 @@ test.describe('a visitor with no session', () => {
 
     await expect(page.getByTestId('store-logo-wordmark')).toBeVisible();
     await expect(page.getByTestId('storefront-footer')).toHaveCount(0);
+    // And since Phase 36C nothing of the application's own fills the gap: a store with
+    // no footer menu configured gets no footer link at all, least of all a hardcoded
+    // legal one. The landmark itself survives - it is the shell's, not the merchant's.
+    await expect(page.getByRole('contentinfo')).toBeVisible();
+    await expect(page.getByRole('contentinfo').getByRole('link')).toHaveCount(0);
     // And the page itself is unaffected.
     await expect(page.getByTestId('page-title')).toContainText('Privacy Policy');
   });

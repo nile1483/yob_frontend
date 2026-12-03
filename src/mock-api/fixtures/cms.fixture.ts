@@ -1014,13 +1014,14 @@ export const MOCK_MENU: MenuDto = {
 /* ------------------------------------- store config, footer, public pages (35B) */
 
 /**
- * The store's settings, shaped from the OpenAPI 3.16.0 `get_config` example and the
+ * The store's settings, shaped from the OpenAPI 3.18.0 `get_config` example and the
  * backend's own projector.
  *
  * **Configured**, because an unconfigured store is the easy case and is reachable through
- * the `store-unbranded` scenario. Every field the 3.16.0 response carries is present,
- * including the two that are dead configuration, so a client that started reading
- * `default_privacy_page` would find a `null` here exactly as it would in production.
+ * the `store-unbranded` scenario. Every field the 3.18.0 response carries is present and
+ * no field it does not: API 3.18.0 retired `default_terms_page` and `default_privacy_page`
+ * from `YOB Store Settings`, so a fixture still carrying them would invite a client to
+ * read a key the wire no longer has.
  *
  * `store_logo` is a site-relative public path, which is the only shape the backend emits.
  * It points at a real file in `public/mock-media` so a browser test can see the picture
@@ -1034,9 +1035,6 @@ export const MOCK_STORE_CONFIG: StoreConfigDto = {
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: 'Standard Selling',
-  // Dead configuration, published and null. Nothing consumes these.
-  default_terms_page: null,
-  default_privacy_page: null,
   // The `{year}` token arrives literal. Resolving it is the storefront's job, and a
   // fixture that pre-substituted the year would hide a client that never resolved it.
   footer_copyright: '© {year} Example Trading Co. All rights reserved.',

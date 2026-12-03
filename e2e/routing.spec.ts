@@ -21,14 +21,6 @@ test.describe('public route branch', () => {
     await expect(page).toHaveTitle(/Sign in/);
   });
 
-  test('serves /terms to a guest', async ({ page }) => {
-    await page.goto('/terms');
-
-    await expect(page.getByTestId('public-shell')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Terms' })).toBeVisible();
-    await expect(page).toHaveURL(/\/terms$/);
-  });
-
   test('serves /session-unavailable directly', async ({ page }) => {
     await page.goto('/session-unavailable');
 
@@ -83,6 +75,17 @@ test.describe('fallbacks', () => {
     await expect(page.getByTestId('public-shell')).toBeVisible();
   });
 
+  test('the retired /terms placeholder reaches not-found', async ({ page }) => {
+    await page.goto('/terms');
+
+    // Phase 36C removed the hardcoded Terms page and added no redirect: the merchant's
+    // terms page is an ordinary Storefront Page under `/pages/:slug`, and hardcoding
+    // which slug that is would break every store that named it something else.
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByTestId('public-shell')).toBeVisible();
+    await expect(page).toHaveURL(/\/terms$/);
+  });
+
   test('the root URL redirects into the storefront', async ({ page }) => {
     await page.goto('/');
 
@@ -101,14 +104,14 @@ test.describe('client-side routing', () => {
       (window as unknown as Record<string, unknown>)['__spaMarker'] = true;
     });
 
-    // `exact`, because since Phase 35B the footer also carries the merchant's own
-    // navigation - and a store whose footer menu holds "Terms & Conditions" must not make
-    // this ambiguous. This is the application's own Terms link, which is what the test is
-    // about.
-    await page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }).click();
+    // The brand link, because since Phase 36C every other link in the shell is the
+    // merchant's own and this test is about the router, not about what a store
+    // configured. `/` redirects a guest to sign-in with the destination kept, which is
+    // still one client-side navigation.
+    await page.getByTestId('public-brand-link').click();
 
-    await expect(page).toHaveURL(/\/terms$/);
-    await expect(page.getByRole('heading', { name: 'Terms' })).toBeVisible();
+    await expect(page).toHaveURL('/login?returnUrl=%2Fhome');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
     const survived = await page.evaluate(
       () => (window as unknown as Record<string, unknown>)['__spaMarker'] === true,

@@ -144,7 +144,7 @@ describe('content slots on application routes', () => {
     // `/login` is absent here on purpose: an authenticated buyer is redirected off it
     // to `/home`, so this suite's signed-in session cannot observe the login page at
     // all. It is asserted as a guest in the suite below.
-    const EXCLUDED = ['/checkout', '/payment/tok_live_abc123', '/terms'];
+    const EXCLUDED = ['/checkout', '/payment/tok_live_abc123'];
 
     for (const url of EXCLUDED) {
       it(`places no content on ${url}`, async () => {

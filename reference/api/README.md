@@ -8,8 +8,8 @@ the full package (markdown + OpenAPI + Postman + examples) is mirrored at
 
 | File | Version | Contents |
 |---|---|---|
-| `openapi.json` | **3.17.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block, the Phase 34 unified payment contract, the Phase 35A branding/footer fields and public page endpoint, and the Phase 35B public config and menu endpoints |
-| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0 through 3.17.0** by the backend, so it carries none of the Phase 34 payment or Phase 35 public requests. Mirrored verbatim; raise it upstream rather than editing it here |
+| `openapi.json` | **3.18.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block, the Phase 34 unified payment contract, the Phase 35A branding/footer fields and public page endpoint, the Phase 35B public config and menu endpoints, and the Phase 36C removal of the retired legal-page settings |
+| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0 through 3.18.0** by the backend, so it carries none of the Phase 34 payment or Phase 35 public requests, and its `get_config` example still shows the two settings Phase 36C retired. Mirrored verbatim; raise it upstream rather than editing it here |
 | `live/` | 2.0.0 (**superseded**) | a 2026-08-13 response capture, kept for history only |
 
 The table above went stale between 3.4.0 and 3.8.0 while the JSON itself was
@@ -19,6 +19,40 @@ it. Per-version detail for every release lives in
 [`docs/api-handoff/API-CHANGELOG.md`](../../docs/api-handoff/API-CHANGELOG.md),
 which is the backend's own changelog and is not summarised again here; only the
 most recent releases are described below.
+
+## What changed in 3.18.0 (Phase 36C)
+
+**A removal, and the only one in the series so far.** `cms.get_config` no longer
+returns `default_terms_page` or `default_privacy_page`, and both fields are gone from
+`YOB Store Settings` along with the now-empty `Legal and Pages` section.
+
+**Breaking only in the formal sense.** Both were `Link` fields pointing at Frappe's
+standard `Web Page` DocType, both were always `null` on every store observed, and
+**neither was consumed by anything** on either side - the Angular mirror had annotated
+them as dead configuration since 3.16.0. No fallback was written and none is needed.
+
+They went because there were two mechanisms for one job and only one of them worked.
+An administrator who filled in `Default Terms Page` was configuring something the
+storefront would never read, while the footer menu beside it could already publish the
+same page properly:
+
+| | |
+|---|---|
+| content | `YOB Storefront Page` - published, slug-addressed |
+| footer links | `YOB Storefront Menu` - the merchant picks which appear |
+| active menu | `YOB Store Settings.footer_menu` - the merchant names the menu |
+| route | `/pages/:slug` - public since Phase 35A |
+
+Angular removed the matching hardcoded `/terms` placeholder in the same phase, so the
+application now spells no legal slug and holds no legal page of its own.
+
+**Existing `Web Page` records were not deleted.** A merchant with content there can copy
+it into a `YOB Storefront Page`; nothing was migrated, because the two models are not
+equivalent and guessing a slug would be worse than asking.
+
+Nothing else moved: `footer_menu`, `footer_copyright`, `store_logo`, the Storefront Page
+content model, public and authenticated page access, `/pages/:slug` routing, header
+navigation and payments are all untouched.
 
 ## What changed in 3.17.0 (Phase 35B)
 
@@ -99,10 +133,9 @@ shows fewer blocks to a visitor than to a signed-in buyer.
 `cms.get_page` is untouched and still requires the storefront Customer. The storefront
 calls whichever one the visitor's session allows, at the one `/pages/:slug` route.
 
-**What this release is not.** `default_terms_page` and `default_privacy_page` are still
-present in `get_config` and still `null`. They are dead configuration - links to Frappe
-`Web Page` records that nothing resolves - and are **not** the mechanism for legal
-pages. Nothing here consumes them.
+**What this release is not.** `default_terms_page` and `default_privacy_page` were still
+present in `get_config` at this release and still `null` - dead configuration, and never
+the mechanism for legal pages. 3.18.0 removed them; see above.
 
 ## What changed in 3.15.0 (Phase 34)
 

@@ -31,8 +31,6 @@ const CONFIGURED: StoreConfigDto = {
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: 'Standard Selling',
-  default_terms_page: null,
-  default_privacy_page: null,
   footer_copyright: '© {year} Example Trading Co. All rights reserved.',
   footer_menu: 'footer',
   allow_guest_purchase: 0,

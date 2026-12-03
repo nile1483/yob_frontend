@@ -1,5 +1,5 @@
 /**
- * Store configuration contracts (`cms.get_config` and `cms.get_public_config`, API 3.17.0).
+ * Store configuration contracts (`cms.get_config` and `cms.get_public_config`, API 3.18.0).
  *
  * ## Where these shapes come from
  *
@@ -121,19 +121,6 @@ export interface StoreConfigDto extends StoreBrandingDto {
   readonly default_warehouse: string | null;
   readonly default_currency: string | null;
   readonly default_price_list: string | null;
-
-  /**
-   * **Dead configuration.** Links to Frappe `Web Page` records that nothing resolves.
-   *
-   * Still published, still `null`, and explicitly **not** the mechanism for legal pages -
-   * those are ordinary `YOB Storefront Page` records reached through a menu. The backend
-   * has proposed their removal as separate cleanup. Nothing in this application consumes
-   * them, and nothing should start.
-   */
-  readonly default_terms_page: string | null;
-  /** Dead configuration. See {@link default_terms_page}. */
-  readonly default_privacy_page: string | null;
-
   readonly allow_guest_purchase: number;
   readonly allowed_payment_modes: readonly StorePaymentModeDto[];
 }

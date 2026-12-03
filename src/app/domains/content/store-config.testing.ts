@@ -17,8 +17,6 @@ export const UNCONFIGURED_STORE: StoreConfigDto = {
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: null,
-  default_terms_page: null,
-  default_privacy_page: null,
   footer_copyright: null,
   footer_menu: null,
   allow_guest_purchase: 0,

@@ -820,7 +820,7 @@ Bad abstraction triggers:
 
 PUBLIC   PublicShell, no guard
   /login                 domains/access
-  /terms                 domains/content
+  /pages/:slug           domains/content (guest reading only)
   /session-unavailable   domains/content
 
 SECURE   SecureShell, secureRouteGuard

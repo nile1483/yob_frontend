@@ -9,10 +9,10 @@ import { StoreConfigStore } from '../../domains/content/state/store-config.store
 /**
  * The merchant's footer: a configured menu, a configured copyright line, or neither.
  *
- * Shared by both shells so a store configures one footer, not two. Each shell keeps its
- * own existing footer content around this - the public shell's Terms link, the secure
- * shell's "Ordering for" line - because those are application chrome and this is
- * merchant configuration.
+ * Shared by both shells so a store configures one footer, not two. The secure shell keeps
+ * its own "Ordering for" line above this, because that is application chrome and this is
+ * merchant configuration. The public shell's footer is this component alone: the hardcoded
+ * `Terms` anchor that used to sit above it went in Phase 36C.
  *
  * ## It renders nothing at all when nothing is configured
  *

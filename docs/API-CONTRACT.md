@@ -740,8 +740,6 @@ allowed_payment_modes
 company
 default_currency
 default_price_list
-default_privacy_page
-default_terms_page
 default_warehouse
 footer_copyright
 footer_menu
@@ -760,6 +758,13 @@ returned **exactly as typed** - a `{year}` token is left literal and the storefr
 resolves it - and `footer_menu` is a `menu_key` for the existing `cms.get_menu`, not a
 docname and not a second menu endpoint. `store_logo` is unchanged and pre-dates that
 release: a site-relative public path, consumed unprefixed.
+
+**Since API 3.18.0** the response no longer carries `default_terms_page` or
+`default_privacy_page`. Both were links to Frappe `Web Page` records that nothing
+resolved; they were removed from `YOB Store Settings` along with them. Nothing consumed
+them, so there is no fallback - a merchant's legal pages are `YOB Storefront Page`
+documents reached through the footer menu at `/pages/:slug`, and the storefront hardcodes
+no legal slug and serves no legal page of its own.
 
 This endpoint stays authenticated, and Phase 35B did **not** weaken it: it carries the
 company, warehouse, currency, price list and payment configuration that only a signed-in
