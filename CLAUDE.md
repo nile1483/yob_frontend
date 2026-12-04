@@ -205,10 +205,55 @@ For every meaningful change:
 6. run production build
 7. run relevant E2E tests once E2E exists
 8. check responsive behavior for changed UI
-9. report files changed, tests run, and unresolved risks
+9. regenerate the deployment ZIP - see `Deployment Build`
+10. report files changed, tests run, and unresolved risks
 
 Never delete or weaken a legitimate test merely to make the build green.
 Never silently continue after a failed quality gate.
+
+## Deployment Build
+
+The production server does not build Angular. It downloads one Git-tracked archive,
+`deploy/yob_frontend.zip`, and extracts it. **That archive is therefore part of the
+source, not a by-product**, and a commit that changes the application without it ships
+nothing.
+
+### Mandatory, and not something to wait for
+
+Regenerating the ZIP is required for **every** release of Angular application changes.
+Do it as part of the work, without being asked:
+
+```bash
+./build_yob_frontend_zip.sh
+git add -f deploy/yob_frontend.zip
+git commit -m "Update yob_frontend deployment build"
+git push origin main
+```
+
+`build_yob_frontend_zip.sh` runs `npm ci` and `npm run build`, finds the output directory
+containing `index.html`, and writes the archive with `index.html` at its root. Verify it
+with `unzip -tq deploy/yob_frontend.zip` before committing. `deploy/` is git-ignored, so
+the `-f` on `git add` is required.
+
+The ZIP goes to the same destination as the source: `origin/main` of the Angular
+repository. There is no release tag and no GitHub Release. The server side -
+`deploy_yob_frontend.sh` pulling and extracting on the host - is a separate, manual step
+and is **not** part of this rule; pushing the archive is not deploying to production.
+
+### Rules
+
+- **Build the archive from exactly the source being released.** Either run the script, or
+  zip a `dist` already verified to correspond to that tree - never a stale one. Say which
+  you did, and why, if you did not run the script.
+- **ZIP and source go out together.** Prefer one push containing both; a separate
+  `Update yob_frontend deployment build` commit immediately after is also fine. Do not end
+  a release with the archive older than the code.
+- **Skip it only when the application bundle cannot have changed** - a docs-only,
+  test-only or mock-only change. Say so in the report rather than leaving it unmentioned.
+- If an instruction forbids committing or pushing, still build and verify the archive, and
+  report that it is built and pending. Never silently leave it outdated.
+- Report the committed archive's size, entry count and `unzip -t` result, the same way
+  tests and the build are reported.
 
 ## Assumptions Discipline
 
