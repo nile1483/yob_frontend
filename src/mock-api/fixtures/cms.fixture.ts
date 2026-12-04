@@ -1014,24 +1014,30 @@ export const MOCK_MENU: MenuDto = {
 /* ------------------------------------- store config, footer, public pages (35B) */
 
 /**
- * The store's settings, shaped from the OpenAPI 3.18.0 `get_config` example and the
+ * The store's settings, shaped from the OpenAPI 3.19.0 `get_config` example and the
  * backend's own projector.
  *
  * **Configured**, because an unconfigured store is the easy case and is reachable through
- * the `store-unbranded` scenario. Every field the 3.18.0 response carries is present and
- * no field it does not: API 3.18.0 retired `default_terms_page` and `default_privacy_page`
- * from `YOB Store Settings`, so a fixture still carrying them would invite a client to
- * read a key the wire no longer has.
+ * the `store-unbranded` scenario. Every field the 3.19.0 response carries is present and
+ * no field it does not - the set is maintained by hand on the backend so that growth is a
+ * decision, and this fixture tracks it in both directions: 3.18.0 retired
+ * `default_terms_page` and `default_privacy_page`, and 3.19.0 added `store_favicon`. A
+ * fixture carrying a retired key would invite a client to read something the wire no
+ * longer has; one missing a new key would hide a client that never reads it.
  *
- * `store_logo` is a site-relative public path, which is the only shape the backend emits.
- * It points at a real file in `public/mock-media` so a browser test can see the picture
- * load rather than only assert an attribute.
+ * `store_logo` and `store_favicon` are site-relative public paths, which is the only
+ * shape the backend emits. Both point at real files in `public/mock-media` so a browser
+ * test can see the picture load rather than only assert an attribute.
  */
 export const MOCK_STORE_CONFIG: StoreConfigDto = {
   company: 'Example Trading Co',
   store_name: 'Example Store',
   store_domain: 'storefront.example',
   store_logo: '/mock-media/store-logo.svg',
+  // An SVG, which is the format that proves the `type` hint is derived rather than
+  // assumed: `index.html` ships `image/x-icon`, so a shipped build that forgot to update
+  // the attribute would hand the browser a lie about these bytes.
+  store_favicon: '/mock-media/store-favicon.svg',
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: 'Standard Selling',
@@ -1045,6 +1051,14 @@ export const MOCK_STORE_CONFIG: StoreConfigDto = {
 
 /** A logo path that does not resolve, for the browser `(error)` fallback. */
 export const MOCK_BROKEN_LOGO = '/mock-media/no-such-logo.svg';
+
+/**
+ * A favicon path that does not resolve, for the probe's failure branch.
+ *
+ * A `.png` rather than a second `.svg` on purpose: it also proves the applier does not
+ * care which documented format a path claims when the bytes are not there.
+ */
+export const MOCK_BROKEN_FAVICON = '/mock-media/no-such-favicon.png';
 
 export const MOCK_FOOTER_MENU_KEY = 'footer';
 

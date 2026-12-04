@@ -28,6 +28,7 @@ const CONFIGURED: StoreConfigDto = {
   store_name: 'Example Store',
   store_domain: 'storefront.example',
   store_logo: '/files/logo.png',
+  store_favicon: '/files/favicon.ico',
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: 'Standard Selling',
@@ -38,18 +39,19 @@ const CONFIGURED: StoreConfigDto = {
 };
 
 /**
- * The public payload: **exactly** the four branding keys, and deliberately different
+ * The public payload: **exactly** the five branding keys, and deliberately different
  * values from the authenticated one so a test cannot pass by reading the wrong endpoint.
  */
 const PUBLIC_CONFIGURED: PublicStoreConfigDto = {
   store_name: 'Example Store (public)',
   store_logo: '/files/public-logo.png',
+  store_favicon: '/files/public-favicon.png',
   footer_copyright: '\u00a9 {year} Example Trading Co.',
   footer_menu: 'footer',
 };
 
 /**
- * The store configuration contract and its store (API 3.17.0, Phase 35B).
+ * The store configuration contract and its store (API 3.19.0, Phase 37B).
  *
  * Driven through the real `YobApiClient` against `HttpTestingController`, so what is
  * asserted is the request the browser would send and the response shape the backend
@@ -372,24 +374,50 @@ describe('store configuration', () => {
     /* ------------------------------------------------------------ what it exposes */
 
     describe('what it exposes', () => {
-      it('publishes the four branding fields from either endpoint', async () => {
+      it('publishes the five branding fields from either endpoint', async () => {
         await signIn();
         await answerConfig();
 
         expect(store.storeLogo()).toBe('/files/logo.png');
+        expect(store.storeFavicon()).toBe('/files/favicon.ico');
         expect(store.footerMenuKey()).toBe('footer');
         expect(store.footerCopyright()).toContain('Example Trading Co');
         expect(store.storeName()).toBe('Example Store');
       });
 
-      it('publishes the same four from the public endpoint', async () => {
+      it('publishes the same five from the public endpoint', async () => {
         await stayGuest();
         await answerPublicConfig();
 
         expect(store.storeLogo()).toBe('/files/public-logo.png');
+        expect(store.storeFavicon()).toBe('/files/public-favicon.png');
         expect(store.footerMenuKey()).toBe('footer');
         expect(store.footerCopyright()).toContain('Example Trading Co');
         expect(store.storeName()).toBe('Example Store (public)');
+      });
+
+      it('never prefixes the favicon path with an origin either', async () => {
+        await stayGuest();
+        await answerPublicConfig();
+
+        // The same rule the logo is held to, asserted separately because they are
+        // separate fields: one build has to serve any deployment.
+        expect(store.storeFavicon()).toBe('/files/public-favicon.png');
+        expect(store.storeFavicon()).not.toContain('http');
+      });
+
+      it('reads the favicon independently of the logo', async () => {
+        await stayGuest();
+        await answerPublicConfig({
+          ...PUBLIC_CONFIGURED,
+          store_logo: null,
+        });
+
+        // A merchant may configure either attachment without the other, and the backend
+        // applies its publication rule to each field on its own. A favicon that vanished
+        // because the logo was refused would be a client-side invention.
+        expect(store.storeLogo()).toBeNull();
+        expect(store.storeFavicon()).toBe('/files/public-favicon.png');
       });
 
       it('never prefixes the logo path with an origin', async () => {
@@ -468,16 +496,18 @@ describe('store configuration', () => {
         expect(store.storeLogo()).toBe('/files/public-logo.png');
       });
 
-      it('reports an unconfigured store as four absences', async () => {
+      it('reports an unconfigured store as five absences', async () => {
         await stayGuest();
         await answerPublicConfig({
           store_name: null,
           store_logo: null,
+          store_favicon: null,
           footer_copyright: null,
           footer_menu: null,
         });
 
         expect(store.storeLogo()).toBeNull();
+        expect(store.storeFavicon()).toBeNull();
         expect(store.footerCopyright()).toBeNull();
         expect(store.footerMenuKey()).toBeNull();
         expect(store.storeName()).toBeNull();

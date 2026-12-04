@@ -19,3 +19,11 @@ That shape is the test - a header that boxed it to a ratio of its own, or stretc
 fill one, would be visibly wrong rather than subtly so. Its path is what the mock
 `get_config` returns in `store_logo`, and `/mock-media/no-such-logo.svg` is deliberately
 absent so a browser test can exercise the broken-image fallback.
+
+`store-favicon.svg` stands in for the configured **Store Favicon** (Phase 37B), so it is
+square and tiny like a real one - and an SVG rather than an `.ico` on purpose, because the
+`type` attribute `index.html` ships is `image/x-icon`: a build that kept that hint while
+pointing at these bytes would be telling the browser something untrue, and only a format
+mismatch makes that visible. `/mock-media/no-such-favicon.png` is deliberately absent, for
+the probe's failure branch - a `<link rel="icon">` reports neither load nor error, so that
+path is the only way to test the fallback.

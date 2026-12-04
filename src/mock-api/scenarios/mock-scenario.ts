@@ -201,7 +201,7 @@ export type MockScenario =
    */
   | 'product-suggestions-unavailable'
   /**
-   * `cms.get_config` answers with no logo, no copyright and no footer menu.
+   * `cms.get_config` answers with no logo, no favicon, no copyright and no footer menu.
    *
    * The unconfigured store - and the compatibility claim of Phase 35B, which is that such
    * a store looks exactly as it did before the fields existed. A knob because the
@@ -223,6 +223,17 @@ export type MockScenario =
    * anything about publication safety.
    */
   | 'store-logo-broken'
+  /**
+   * Both config endpoints answer a `store_favicon` path the **browser** cannot load.
+   *
+   * The favicon's half of {@link store-logo-broken}, and a separate knob because the two
+   * fields are independent: a merchant may delete either attachment while leaving the
+   * other intact, and the tab's icon falling back must not depend on the header's logo
+   * also being broken. The store keeps `index.html`'s bundled icon rather than pointing
+   * the tab at a 404, which is the one outcome a `<link rel="icon">` cannot report by
+   * itself.
+   */
+  | 'store-favicon-broken'
   /**
    * The configured `footer_menu` names a menu `cms.get_menu` answers 404 for.
    *
@@ -340,6 +351,9 @@ export class MockApiScenario {
       scenario === 'store-unbranded' ||
       scenario === 'store-logo-broken' ||
       scenario === 'store-logo-refused' ||
+      // Phase 37B, for the same reason: the tab's icon is set on every page, so a browser
+      // test has to be able to choose a broken favicon from the URL it opens.
+      scenario === 'store-favicon-broken' ||
       scenario === 'footer-menu-missing'
     ) {
       this.scenario.set(scenario);

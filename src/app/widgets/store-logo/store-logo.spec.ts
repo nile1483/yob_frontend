@@ -32,10 +32,13 @@ const BRANDED: StoreConfigDto = {
   store_logo: '/files/acme-logo.png',
 };
 
-/** The public branding: the same four keys, a distinguishable logo path. */
+/** The public branding: the same five keys, a distinguishable logo path. */
 const PUBLIC_BRANDED: PublicStoreConfigDto = {
   store_name: 'Example Store',
   store_logo: '/files/public-logo.png',
+  // Present because the contract always sends it, and `null` because this suite is about
+  // the logo: the brand mark must not read, or be affected by, the tab's icon.
+  store_favicon: null,
   footer_copyright: null,
   footer_menu: null,
 };

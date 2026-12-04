@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 
 /**
  * The Phase 35A branding, footer and public-page contract, as the storefront consumes it
- * (mirrors at API 3.18.0).
+ * (mirrors at API 3.19.0).
  *
  * A pure read of the mirrors and of Angular's own source from disk; nothing here mounts a
  * page. What it defends is the handful of claims that would otherwise fail silently, each
@@ -13,12 +13,12 @@ import { expect, test } from '@playwright/test';
  *
  * 1. the three public endpoints are published as **guest** operations, and the three
  *    authenticated ones still require a session;
- * 2. `get_public_config` publishes **exactly four** branding keys, and `get_config`
- *    publishes the same four among its own;
+ * 2. `get_public_config` publishes **exactly five** branding keys, and `get_config`
+ *    publishes the same five among its own;
  * 3. a `storefront_page` destination's `href` is documented as always null, which is why
  *    Angular owns the `/pages/` prefix;
- * 4. **Angular adds no origin to the logo path.** A mock serving same-origin assets would
- *    pass either way; a grep is what holds the line;
+ * 4. **Angular adds no origin to the logo or favicon path.** A mock serving same-origin
+ *    assets would pass either way; a grep is what holds the line;
  * 5. **the anonymous page route calls the public endpoint, and the footer uses the
  *    existing menu endpoint.** Both are one-line mistakes that a fixture could hide;
  * 6. there is no root `/:slug` route and no hardcoded legal slug.
@@ -72,6 +72,7 @@ const HANDOFF = contract('docs/api-handoff/openapi.json');
 
 const BRANDING_SOURCES = [
   'src/app/widgets/store-logo/store-logo.ts',
+  'src/app/domains/content/state/store-favicon.ts',
   'src/app/domains/content/data/cms.api.ts',
   'src/app/widgets/storefront-footer/storefront-footer.ts',
   'src/app/domains/content/state/store-config.store.ts',
@@ -103,8 +104,8 @@ function exampleData(method: string): Record<string, unknown> {
 }
 
 test.describe('branding and public page contract (Phase 35A)', () => {
-  test('the mirrors are 3.18.0 and identical', () => {
-    expect(REFERENCE.info.version).toBe('3.18.0');
+  test('the mirrors are 3.19.0 and identical', () => {
+    expect(REFERENCE.info.version).toBe('3.19.0');
     expect(HANDOFF.info.version).toBe(REFERENCE.info.version);
     expect(JSON.stringify(HANDOFF)).toBe(JSON.stringify(REFERENCE));
   });
@@ -211,7 +212,7 @@ test.describe('branding and public page contract (Phase 35A)', () => {
     }
   });
 
-  test('get_public_config publishes exactly the four branding keys', () => {
+  test('get_public_config publishes exactly the five branding keys', () => {
     const op = operation('yob_storefront.api.cms.get_public_config', 'get');
 
     expect(op.parameters ?? []).toHaveLength(0);
@@ -223,6 +224,7 @@ test.describe('branding and public page contract (Phase 35A)', () => {
     expect(Object.keys(example).sort()).toEqual([
       'footer_copyright',
       'footer_menu',
+      'store_favicon',
       'store_logo',
       'store_name',
     ]);
@@ -293,7 +295,60 @@ test.describe('branding and public page contract (Phase 35A)', () => {
       expect(code, `${file} reads no base URL for the logo`).not.toMatch(
         /store_logo[\s\S]{0,80}(baseUrl|origin|apiBase|environment\.)/,
       );
+      // The same rule for the favicon, which is a second attachment under the same
+      // contract rather than something derived from the logo.
+      expect(code, `${file} reads no base URL for the favicon`).not.toMatch(
+        /store_favicon[\s\S]{0,80}(baseUrl|origin|apiBase|environment\.)/,
+      );
     }
+  });
+
+  test('both config endpoints publish the favicon, under one publication rule', () => {
+    // A merchant's favicon has to reach a signed-out visitor - the sign-in page and an
+    // anonymous `/pages/:slug` are tabs too - so it is on the public endpoint. And it
+    // goes through the same `public_logo_url` allow-list as the logo, which is why `null`
+    // is an ordinary value here and the client validates nothing.
+    const authenticated = exampleData('yob_storefront.api.cms.get_config');
+    const open = exampleData('yob_storefront.api.cms.get_public_config');
+
+    expect(Object.keys(authenticated)).toContain('store_favicon');
+    expect(Object.keys(open)).toContain('store_favicon');
+    expect(operation('yob_storefront.api.cms.get_public_config', 'get').description).toContain(
+      'store_favicon',
+    );
+  });
+
+  test('one place in the application touches the document icon', () => {
+    // The tab's icon is not page structure. A shell, a page or a route that set it would
+    // be a second mechanism that could disagree with this one, and would be wrong on
+    // whichever routes forgot to do it.
+    const applier = executable('src/app/domains/content/state/store-favicon.ts');
+    expect(applier).toContain('link[rel="icon"]');
+
+    for (const file of [
+      'src/app/shells/public/public-shell.ts',
+      'src/app/shells/secure/secure-shell.ts',
+      'src/app/shells/secure/parts/secure-header.ts',
+      'src/app/app.ts',
+      'src/app/app.routes.ts',
+      'src/app/widgets/store-logo/store-logo.ts',
+      'src/app/widgets/storefront-footer/storefront-footer.ts',
+    ]) {
+      expect(executable(file), `${file} does not set the favicon`).not.toContain('rel="icon"');
+    }
+  });
+
+  test('the favicon falls back rather than being cleared', () => {
+    const applier = executable('src/app/domains/content/state/store-favicon.ts');
+
+    // An unconfigured store must still have an icon. The bundled href is read from the
+    // document before anything is written, so the fallback cannot drift from index.html -
+    // a second hardcoded 'favicon.ico' here would be exactly that drift.
+    expect(applier).toContain('bundledHref');
+    expect(applier).not.toContain("'favicon.ico'");
+    // And the configured value is checked before it is used: `<link rel="icon">` reports
+    // neither load nor error, so without the probe a 404 would silently become the tab.
+    expect(applier).toContain('FAVICON_PROBE');
   });
 
   test('the anonymous route reads the public endpoint, the secure one does not', () => {

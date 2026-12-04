@@ -5,15 +5,16 @@ import type { PublicStoreConfigDto, StoreConfigDto } from './contracts/store-con
 /**
  * A store where the merchant has configured nothing.
  *
- * The real default, and the one most sites are in: every Phase 35A field blank, so the
- * storefront keeps its own wordmark and renders no footer menu or copyright. Shaped from
- * the OpenAPI 3.16.0 `get_config` example with its nulls intact.
+ * The real default, and the one most sites are in: every branding field blank, so the
+ * storefront keeps its own wordmark and its bundled favicon and renders no footer menu or
+ * copyright. Shaped from the OpenAPI 3.19.0 `get_config` example with its nulls intact.
  */
 export const UNCONFIGURED_STORE: StoreConfigDto = {
   company: null,
   store_name: null,
   store_domain: null,
   store_logo: null,
+  store_favicon: null,
   default_warehouse: null,
   default_currency: 'INR',
   default_price_list: null,
@@ -23,10 +24,11 @@ export const UNCONFIGURED_STORE: StoreConfigDto = {
   allowed_payment_modes: [],
 };
 
-/** The four branding keys of an unconfigured store, as `get_public_config` answers. */
+/** The five branding keys of an unconfigured store, as `get_public_config` answers. */
 export const UNCONFIGURED_PUBLIC_STORE: PublicStoreConfigDto = {
   store_name: null,
   store_logo: null,
+  store_favicon: null,
   footer_copyright: null,
   footer_menu: null,
 };
@@ -50,7 +52,7 @@ export const UNCONFIGURED_PUBLIC_STORE: PublicStoreConfigDto = {
  * Which one a spec provokes depends on whether it signed in, and a spec that is not about
  * branding should not have to know. So this drains the authenticated and the public
  * endpoint - and replies to each with **its own** payload, because the public contract
- * carries exactly four keys and a helper that answered it with the wider shape would let
+ * carries exactly five keys and a helper that answered it with the wider shape would let
  * a client start reading a field production never publishes there.
  *
  * The reply is an unconfigured store by default, because that is the state a spec which
@@ -78,6 +80,7 @@ export function answerStoreConfig(
         data: {
           store_name: config.store_name,
           store_logo: config.store_logo,
+          store_favicon: config.store_favicon,
           footer_copyright: config.footer_copyright,
           footer_menu: config.footer_menu,
         },

@@ -3,6 +3,47 @@
 Use this file to keep assumptions visible without turning normal development into heavy documentation.
 Update it only for durable project-level facts or important unresolved contract issues.
 
+## CONFIRMED - The browser tab wears the merchant's icon (Phase 37B, API 3.19.0)
+
+`store_favicon` is a sixth branding field on `cms.get_config` and a fifth on
+`cms.get_public_config`: a site-relative public path in `.ico`, `.png` or `.svg`, `null`
+when unconfigured. `StoreFavicon` (`domains/content/state/store-favicon.ts`) is the only
+thing in this application that touches `<link rel="icon">`.
+
+Durable decisions:
+
+- **it is a document-level effect, not a component.** A favicon is not rendered, so there
+  is no favicon widget and no shell sets one. The effect reads
+  `StoreConfigStore.storeFavicon` and is constructed by a `provideAppInitializer` in
+  `app.config.ts` - which is why the icon is identical on the sign-in page, inside the
+  authenticated storefront, on an anonymous `/pages/:slug` and on the public payment
+  route, with no route having to remember it. A shell that set it would be wrong on
+  whichever routes forgot to;
+- **the configured path is probed before it is used.** `<link rel="icon">` fires neither
+  `load` nor `error`, so there is no way to notice afterwards that the icon the tab points
+  at is a 404. An `Image` is asked first, through the injectable `FAVICON_PROBE`, and only
+  a successful decode is written. That is also what keeps the tab from flickering from the
+  bundled icon to a broken one and back, and it is the only reason the "configured but
+  unreachable" case is testable at all;
+- **the bundled icon is the floor, and it is read from the document.** `index.html`'s own
+  `href` and `type` are captured once, before the first write, so a fallback cannot drift
+  from the shipped file. A second hardcoded `'favicon.ico'` in the applier would be
+  exactly that drift, and a contract test greps for it;
+- **`null` means keep the bundled icon** and covers both "nothing configured" and "the
+  backend refused to publish it". The contract makes those the same answer on purpose, and
+  Angular adds no file-security check of its own;
+- **the `type` attribute is derived from the extension**, not inherited. `index.html`
+  ships `image/x-icon`; leaving that on an SVG tells the browser something untrue about
+  the bytes, and some browsers trust the hint over the file. An unrecognised extension
+  removes the attribute rather than guessing;
+- **`store_favicon` and `store_logo` are independent.** One publication helper is applied
+  to each field separately on the backend, so a merchant may configure either, both or
+  neither, and a refused or broken logo says nothing about the favicon. Browser tests
+  assert both directions;
+- **changing the setting needs no rebuild.** The path arrives in an ordinary API response
+  and the bundle never names it - a browser test fetches the served `index.html` and
+  asserts the merchant path is absent from it.
+
 ## CONFIRMED - One way to publish a legal page (Phase 36C, API 3.18.0)
 
 The storefront holds **no legal page of its own and hardcodes no legal slug.** A
@@ -65,8 +106,9 @@ Durable facts:
   have. `StoreConfigStore.audience` is the single place that decides, and the footer reads
   it rather than re-deriving it - which is what stops the menu endpoint disagreeing with
   the config endpoint its key came from;
-- **`cms.get_public_config` publishes exactly four keys** - `store_name`, `store_logo`,
-  `footer_copyright`, `footer_menu`. It carries no company, warehouse, currency, price
+- **`cms.get_public_config` publishes exactly five keys** since API 3.19.0 -
+  `store_name`, `store_logo`, `store_favicon`, `footer_copyright`, `footer_menu`. It
+  carries no company, warehouse, currency, price
   list, payment configuration or domain, and it is built field by field on the backend so
   a field added to `YOB Store Settings` later cannot appear in it. Angular types it as a
   closed alias for the same reason. **Nothing may start reading a wider field from the
@@ -76,14 +118,14 @@ Durable facts:
   proposes a key and the server decides. The header's category navigation stays
   authenticated, and the storefront never asks for `main` anonymously. Not public,
   disabled and unknown are one `menu_not_found`, so nothing branches on the difference;
-- **the logo needs no client-side file check.** The public endpoint re-validates the
-  attachment at publication and answers `null` for anything it cannot positively
-  establish as a public file of the site. An unsafe or unverifiable logo therefore arrives
-  as an ordinary absence and renders as the bundled wordmark. A second check in Angular
-  could only disagree with the first;
-- **one config store, not two.** The same store, the same logo component and the same
-  footer serve both shells, because the four fields the chrome reads are the same four
-  whichever endpoint answered (`StoreBrandingDto`).
+- **the branding attachments need no client-side file check.** Both endpoints re-validate
+  each attachment at publication and answer `null` for anything they cannot positively
+  establish as a public file of the site. An unsafe or unverifiable logo or favicon
+  therefore arrives as an ordinary absence and renders as the bundled wordmark or the
+  bundled icon. A second check in Angular could only disagree with the first;
+- **one config store, not two.** The same store, the same logo component, the same footer
+  and the same favicon applier serve both shells, because the fields the chrome reads are
+  the same ones whichever endpoint answered (`StoreBrandingDto`).
 
 ### A consequence for tests
 

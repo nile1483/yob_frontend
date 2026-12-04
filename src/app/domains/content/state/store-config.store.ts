@@ -21,8 +21,8 @@ export type StoreConfigAudience = 'public' | 'customer';
  *
  * ## Why this is a store
  *
- * One response, read in three unrelated places - the header logo, the footer copyright
- * and the footer menu's key - across two shells. Fetching per consumer would ask the
+ * One response, read in four unrelated places - the header logo, the browser tab's icon,
+ * the footer copyright and the footer menu's key - across two shells. Fetching per consumer would ask the
  * backend three times on every page for a payload the contract calls
  * customer-independent. Two consumers of one dataset is this project's stated trigger
  * for a store; this has three.
@@ -32,12 +32,12 @@ export type StoreConfigAudience = 'public' | 'customer';
  * ```text
  * session            endpoint                    carries
  * authenticated      cms.get_config              everything, branding included
- * guest / failed     cms.get_public_config        exactly the four branding keys
+ * guest / failed     cms.get_public_config        exactly the five branding keys
  * unresolved         nothing requested            -
  * ```
  *
- * It is **one** store rather than a public one and an authenticated one because the four
- * fields the storefront's chrome reads are the same four whichever endpoint answered -
+ * It is **one** store rather than a public one and an authenticated one because the
+ * fields the storefront's chrome reads are the same ones whichever endpoint answered -
  * see `StoreBrandingDto`. A second store would have meant two sources of truth for the
  * same logo, and a shell that had to know which one to ask.
  *
@@ -112,7 +112,7 @@ export class StoreConfigStore {
    * The branding the current shell may show, or `null` before a response has arrived.
    *
    * Narrowed to {@link StoreBrandingDto} deliberately, even when the authenticated
-   * endpoint answered with more: the chrome reads these four fields and nothing else, and
+   * endpoint answered with more: the chrome reads these five fields and nothing else, and
    * a wider type here would invite a consumer to reach for a field the public shell
    * cannot supply.
    *
@@ -141,6 +141,20 @@ export class StoreConfigStore {
    * file-security check of its own.
    */
   readonly storeLogo = computed(() => mediaUrl(this.branding()?.store_logo));
+
+  /**
+   * The configured favicon path, or `null` (API 3.19.0).
+   *
+   * The same treatment as {@link storeLogo}, for the same reasons: `mediaUrl()` turns a
+   * cleared attachment's `''` into a real absence, the path is used **unprefixed**, and a
+   * favicon the backend refused to publish arrives as `null`. `null` means the storefront
+   * keeps its bundled icon.
+   *
+   * Exposed as a path rather than applied here: writing to `document` is not a store's
+   * job, and `StoreFavicon` owns that. Independent of the logo - a merchant may set
+   * either, both or neither.
+   */
+  readonly storeFavicon = computed(() => mediaUrl(this.branding()?.store_favicon));
 
   /** The store's own name, for the logo's accessible name. */
   readonly storeName = computed(() => this.branding()?.store_name ?? null);

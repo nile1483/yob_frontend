@@ -5,6 +5,7 @@ import type {
 } from '../../app/domains/content/contracts/store-config.types';
 import type { MockContext, MockHandler } from '../core/mock-handler';
 import {
+  MOCK_BROKEN_FAVICON,
   MOCK_BROKEN_LOGO,
   MOCK_FOOTER_MENU,
   MOCK_FOOTER_MENU_KEY,
@@ -37,7 +38,13 @@ import {
  */
 function storeConfig(ctx: MockContext): StoreConfigDto {
   if (ctx.scenario === 'store-unbranded') {
-    return { ...MOCK_STORE_CONFIG, store_logo: null, footer_copyright: null, footer_menu: null };
+    return {
+      ...MOCK_STORE_CONFIG,
+      store_logo: null,
+      store_favicon: null,
+      footer_copyright: null,
+      footer_menu: null,
+    };
   }
 
   if (ctx.scenario === 'store-logo-refused') {
@@ -45,6 +52,9 @@ function storeConfig(ctx: MockContext): StoreConfigDto {
     // **both** config endpoints, so the refusal is not a property of the public shell:
     // the same `null` reaches a signed-in buyer, and neither shell can show a picture the
     // other was refused. Modelled here, in the shared projection, for that reason.
+    // The favicon is deliberately left configured: `public_logo_url()` is applied to each
+    // field on its own, so one refused attachment says nothing about the other, and a
+    // shell that dropped both would hide a store with a safe favicon and an unsafe logo.
     return { ...MOCK_STORE_CONFIG, store_logo: null };
   }
 
@@ -53,6 +63,12 @@ function storeConfig(ctx: MockContext): StoreConfigDto {
     // backend's allow-list, so both endpoints carry it; it is the browser that cannot
     // load the file. The fallback is the same, but the cause is the network, not security.
     return { ...MOCK_STORE_CONFIG, store_logo: MOCK_BROKEN_LOGO };
+  }
+
+  if (ctx.scenario === 'store-favicon-broken') {
+    // Published and unreachable, the favicon's half of the case above. Independent of the
+    // logo, which stays loadable here so the two fallbacks cannot be confused.
+    return { ...MOCK_STORE_CONFIG, store_favicon: MOCK_BROKEN_FAVICON };
   }
 
   if (ctx.scenario === 'footer-menu-missing') {
@@ -65,7 +81,7 @@ function storeConfig(ctx: MockContext): StoreConfigDto {
 }
 
 /**
- * The four branding keys `cms.get_public_config` publishes, and nothing else.
+ * The five branding keys `cms.get_public_config` publishes, and nothing else.
  *
  * Projected key by key rather than by deleting fields from the authenticated payload,
  * which is how the backend builds it too - so a field added to `MOCK_STORE_CONFIG` later
@@ -80,6 +96,7 @@ function publicStoreConfig(ctx: MockContext): PublicStoreConfigDto {
   return {
     store_name: config.store_name,
     store_logo: config.store_logo,
+    store_favicon: config.store_favicon,
     footer_copyright: config.footer_copyright,
     footer_menu: config.footer_menu,
   };
@@ -126,7 +143,7 @@ const getConfig: MockHandler = (ctx) => {
  * endpoint is public, and a mock that refused one would make the store's own
  * audience-switching untestable in the direction that matters least.
  *
- * It publishes **exactly four keys**. A client that started reading `default_currency`
+ * It publishes **exactly five keys**. A client that started reading `default_currency`
  * from the public shell would find it missing here just as it is missing in production.
  */
 const getPublicConfig: MockHandler = (ctx) =>

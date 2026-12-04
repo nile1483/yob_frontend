@@ -8,8 +8,8 @@ the full package (markdown + OpenAPI + Postman + examples) is mirrored at
 
 | File | Version | Contents |
 |---|---|---|
-| `openapi.json` | **3.18.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block, the Phase 34 unified payment contract, the Phase 35A branding/footer fields and public page endpoint, the Phase 35B public config and menu endpoints, and the Phase 36C removal of the retired legal-page settings |
-| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0 through 3.18.0** by the backend, so it carries none of the Phase 34 payment or Phase 35 public requests, and its `get_config` example still shows the two settings Phase 36C retired. Mirrored verbatim; raise it upstream rather than editing it here |
+| `openapi.json` | **3.19.0** | every whitelisted storefront/auth endpoint, including the Phase 24B variant contract, the Phase 27B product-detail merchandising contract, the Phase 28A quick browse, the Phase 30B target-progress block, the Phase 34 unified payment contract, the Phase 35A branding/footer fields and public page endpoint, the Phase 35B public config and menu endpoints, the Phase 36C removal of the retired legal-page settings, and the Phase 37A store favicon |
+| `postman_collection.json` | 3.13.0 (**behind**) | runnable requests, including the family → resolve → add-to-cart flow. **Not regenerated for 3.14.0 through 3.19.0** by the backend, so it carries none of the Phase 34 payment or Phase 35 public requests, and its `get_config` example still shows the two settings Phase 36C retired. Mirrored verbatim; raise it upstream rather than editing it here |
 | `live/` | 2.0.0 (**superseded**) | a 2026-08-13 response capture, kept for history only |
 
 The table above went stale between 3.4.0 and 3.8.0 while the JSON itself was
@@ -19,6 +19,27 @@ it. Per-version detail for every release lives in
 [`docs/api-handoff/API-CHANGELOG.md`](../../docs/api-handoff/API-CHANGELOG.md),
 which is the backend's own changelog and is not summarised again here; only the
 most recent releases are described below.
+
+## What changed in 3.19.0 (Phase 37A)
+
+**One additive field.** `cms.get_config` and `cms.get_public_config` both gained
+`store_favicon`: the merchant's browser-tab icon, as a site-relative public path such as
+`/files/favicon.ico`, `null` when unconfigured. `.ico`, `.png` and `.svg`.
+
+It is on the **public** endpoint as well, which is the point - the sign-in page and an
+anonymous `/pages/:slug` are tabs too - and it is published through the identical
+`public_logo_url` rule as `store_logo`: a private attachment, or a path with no `File` row
+behind it, publishes as `null` rather than leaking a path a visitor cannot read. So `null`
+is an ordinary value, not an error, and it means "keep the bundled icon".
+
+Independent of `store_logo` in every other sense. One helper is applied to each field on
+its own, so a merchant may configure either, both or neither, and a refused logo says
+nothing about the favicon.
+
+Angular applies it in `StoreFavicon` (`domains/content/state/store-favicon.ts`), the only
+thing in the application that touches `<link rel="icon">`. Everything else in Phase 37A is
+Desk-side - payment link validity, native-email suppression, reminder CC/BCC, PDF
+attachments - and has no storefront contract impact.
 
 ## What changed in 3.18.0 (Phase 36C)
 
@@ -75,9 +96,10 @@ never on which route is being rendered:
 | menus | `cms.get_menu` (any enabled menu) | `cms.get_public_menu` (designated menus only) |
 | page content | `cms.get_page` | `cms.get_public_page` |
 
-`cms.get_public_config` publishes **exactly four keys** - `store_name`, `store_logo`,
-`footer_copyright`, `footer_menu` - always present, each `null` when unconfigured, and
-each identical in meaning to its `get_config` counterpart. It carries none of the other
+`cms.get_public_config` publishes **exactly four keys** at this release - `store_name`,
+`store_logo`, `footer_copyright`, `footer_menu` - always present, each `null` when
+unconfigured, and each identical in meaning to its `get_config` counterpart. 3.19.0 added
+`store_favicon` as a fifth; see above. It carries none of the other
 config: no company, warehouse, currency, price list, payment configuration or domain.
 It is built field by field on the backend, so a field added to the DocType later cannot
 appear here by accident. `store_logo` is additionally re-checked at publication and

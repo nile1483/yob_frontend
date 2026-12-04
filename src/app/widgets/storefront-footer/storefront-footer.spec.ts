@@ -40,10 +40,12 @@ const CONFIGURED: StoreConfigDto = {
  * order that is not alphabetical - so a renderer that flattened, sorted or drew children
  * is caught rather than merely untested.
  */
-/** The public branding: the same four keys the authenticated config also carries. */
+/** The public branding: the same five keys the authenticated config also carries. */
 const PUBLIC_CONFIGURED: PublicStoreConfigDto = {
   store_name: 'Example Store',
   store_logo: null,
+  // Always sent, and irrelevant here: the footer reads neither attachment.
+  store_favicon: null,
   footer_copyright: '\u00a9 {year} Example Trading Co. All rights reserved.',
   footer_menu: 'footer',
 };

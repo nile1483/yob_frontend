@@ -1,5 +1,5 @@
 /**
- * Store configuration contracts (`cms.get_config` and `cms.get_public_config`, API 3.18.0).
+ * Store configuration contracts (`cms.get_config` and `cms.get_public_config`, API 3.19.0).
  *
  * ## Where these shapes come from
  *
@@ -15,12 +15,17 @@
  * Phase 35B added `cms.get_public_config` beside the authenticated `cms.get_config`
  * rather than opening the latter. The authenticated response keeps its application gate
  * and its full field set - company, warehouse, currency, price list, payment
- * configuration - and the public one publishes **exactly four** branding keys, each
+ * configuration - and the public one publishes **exactly five** branding keys, each
  * identical in meaning to its authenticated counterpart.
  *
  * {@link StoreBrandingDto} is that shared vocabulary, and it is why one store, one logo
- * component and one footer serve both shells: the four fields the storefront's chrome
- * actually reads are the same four whichever endpoint answered.
+ * component, one footer and one favicon serve both shells: the fields the storefront's
+ * chrome actually reads are the same ones whichever endpoint answered.
+ *
+ * The set grew by one in API 3.19.0 (`store_favicon`) and shrank by two in 3.18.0
+ * (`default_terms_page`, `default_privacy_page`). It is maintained by hand on the backend
+ * precisely so that growth is a decision rather than a side effect, and a test there pins
+ * the public set; `e2e/branding-contract.spec.ts` pins it from this side.
  *
  * ## Everything a merchant has not configured is `null`
  *
@@ -34,10 +39,10 @@
 /**
  * The branding both config endpoints publish, with identical meaning.
  *
- * Exactly the four keys `cms.get_public_config` returns, and a subset of what
- * `cms.get_config` returns. The storefront's chrome - the brand mark, the footer line
- * and the footer menu's key - reads nothing else, which is what lets
- * {@link StoreConfigStore} hand the same shape to both shells.
+ * Exactly the five keys `cms.get_public_config` returns, and a subset of what
+ * `cms.get_config` returns. The storefront's chrome - the brand mark, the browser tab's
+ * icon, the footer line and the footer menu's key - reads nothing else, which is what
+ * lets {@link StoreConfigStore} hand the same shape to both shells.
  */
 export interface StoreBrandingDto {
   readonly store_name: string | null;
@@ -63,6 +68,26 @@ export interface StoreBrandingDto {
    * added was a visitor's ability to read it at all.
    */
   readonly store_logo: string | null;
+
+  /**
+   * The merchant's browser-tab icon, as a **site-relative public path** such as
+   * `/files/favicon.ico`, or `null` when none is set (API 3.19.0).
+   *
+   * `.ico`, `.png` and `.svg` are the documented formats. The path is used unprefixed,
+   * for the same reason `store_logo` is.
+   *
+   * **Published through the identical rule as {@link store_logo}** - the backend applies
+   * one `public_logo_url()` helper to both fields, on both endpoints - so a private
+   * attachment or a path with no `File` row behind it arrives as `null` rather than as a
+   * path a visitor cannot read. `null` is therefore an ordinary value here, not an error,
+   * and it means "keep the bundled icon".
+   *
+   * Independent of `store_logo` in every other sense: a merchant may configure either,
+   * both or neither, and a favicon is not derived from the logo. Applied to the document
+   * by `StoreFavicon`, which is the only thing in this application that touches
+   * `<link rel="icon">`.
+   */
+  readonly store_favicon: string | null;
 
   /**
    * The merchant's footer line, **exactly as typed** (API 3.16.0).

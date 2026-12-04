@@ -745,6 +745,7 @@ footer_copyright
 footer_menu
 store_domain
 store_logo
+store_favicon
 store_name
 ```
 
@@ -782,12 +783,13 @@ Added in API 3.17.0, and the branding behind the signed-out shell - the frame ar
 anonymous `/pages/:slug` and the sign-in screen, both of which previously rendered with
 no logo, no footer copyright and no footer navigation.
 
-**Exactly four keys**, always present, each `null` when unconfigured, and each identical
-in meaning to its `get_config` counterpart:
+**Exactly five keys** since API 3.19.0, always present, each `null` when unconfigured,
+and each identical in meaning to its `get_config` counterpart:
 
 ```text
 store_name
 store_logo
+store_favicon
 footer_copyright
 footer_menu
 ```
@@ -797,11 +799,23 @@ list, payment configuration or domain, and the backend builds it field by field 
 field added to `YOB Store Settings` later cannot appear in it by accident. Type it as a
 closed shape, and do not start reading a wider field from the public shell.
 
-`store_logo` is additionally **re-validated at publication** here: anything the backend
-cannot positively establish as a public attachment of the site - a private path, a
-private `File` row, an absolute URL, a filesystem path - is answered as `null`. So an
-unsafe or unverifiable logo arrives as an ordinary absence and the storefront renders its
-bundled wordmark. The client performs no file-security check of its own.
+`store_logo` **and `store_favicon`** are additionally **re-validated at publication**
+here: anything the backend cannot positively establish as a public attachment of the site
+- a private path, a private `File` row, an absolute URL, a filesystem path - is answered
+as `null`. So an unsafe or unverifiable attachment arrives as an ordinary absence and the
+storefront renders its bundled wordmark or keeps its bundled icon. The client performs no
+file-security check of its own.
+
+One helper, applied to each field independently, and on **both** endpoints - so a refused
+logo says nothing about the favicon, and neither shell can show an attachment the other
+was refused.
+
+**Since API 3.19.0** the set carries `store_favicon`: the browser tab's icon, a
+site-relative public path in `.ico`, `.png` or `.svg`, used unprefixed like the logo.
+`null` means "keep the bundled icon" and covers both an unconfigured store and a refused
+attachment. Angular applies it from `StoreFavicon`, the one place that touches
+`<link rel="icon">`; changing the setting needs no rebuild, because the path arrives in
+this response and the bundle never names it.
 
 `footer_menu` is a `menu_key`, not a tree. Resolve it through `cms.get_public_menu`.
 
